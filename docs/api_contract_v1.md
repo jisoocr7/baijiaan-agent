@@ -1,0 +1,155 @@
+# 百家安（BaiJiaAn）前/后/硬三端统一 API 契约 v1.0
+
+> 用途：供 **韦昊（后端）**、**杨海英（前端）**、**谢政茹（硬件桥接）** 三城并行开发的唯一接口约定。
+> 约定原则：前端可立即按本契约中的 JSON 示例用 Mock 先行开发；硬件端只需对接 **1 个接口（`POST /api/v1/events`）** 即可完全接入大脑。
+
+---
+
+## 一、基础约定
+
+- **Base URL**：
+  - 本地调试：`http://127.0.0.1:8000`
+  - 三城联调 / 评委在线体验：`https://<公网部署域名>`（待韦昊部署后填入）
+- **编码与格式**：统一 `application/json; charset=utf-8`，时间统一 ISO-8601（如 `2026-12-08T07:10:00+08:00`）。
+- **鉴权（硬件与写操作）**：请求头携带 `X-BaiJiaAn-Token: <约定密钥>`（演示体验接口可免鉴权或由前端自动注入只读演示 Token）。
+
+---
+
+## 二、硬件端唯一对接接口（谢政茹主用）
+
+### 1. 上报设备或传感事件：`POST /api/v1/events`
+
+无论是 **Home Assistant 转发的真米家插座/门磁/雷达事件**，还是 **网页端评委点击的模拟事件**，全部统一走此接口！
+
+**请求示例（米家智能插座通电 / 门磁打开 / 雷达心跳 / 模拟 CO 报警）：**
+```json
+{
+  "user_id": "elder_001",
+  "source": "ha.smart_plug",
+  "type": "power",
+  "payload": {
+    "device_id": "kettle_plug_01",
+    "device_name": "厨房电水壶插座",
+    "power_w": 1520.5,
+    "state": "on",
+    "is_real_hardware": true
+  },
+  "confidence": 0.98,
+  "sensitivity": "low"
+}
+```
+
+**约定的标准 `source` / `type` 枚举：**
+| 场景 | `source` | `type` | 关键 `payload` 字段 |
+|---|---|---|---|
+| 智能插座用电 | `ha.smart_plug` | `power` | `power_w`, `state` (`on`/`off`), `device_name` |
+| 门窗传感器 | `ha.door_sensor` | `door_open` | `is_open` (`true`/`false`), `location` (`大门`/`卫生间`) |
+| 毫米波存在感应 | `ha.mmwave_radar` | `presence` | `occupied` (`true`/`false`), `still_minutes`, `energy`（用于定期自检） |
+| 语音终端应答/求助 | `xiaozhi.voice` | `voice_reply` / `voice_sos` | `text`（老人说的话）, `speaker_id` |
+| 危险报警（绕过大模型） | `ha.safety_alarm` | `co_alarm` / `gas_alarm` / `smoke_alarm` | `level` (`critical`), `room` |
+| 钱袋子风险信号 | `mobile.guard` | `scam_risk` | `call_risk`, `opened_bank_app`, `amount`, `merchant_category` |
+
+**响应示例：**
+```json
+{
+  "ok": true,
+  "event_id": "evt_20261208_001",
+  "route": "rule_fast_path | urgent_bypass_llm | openjiuwen_agent",
+  "summary": "检测到厨房电水壶通电（1520.5W），符合 06:50 晨间烧水基线，已记入今日活动。",
+  "active_alert": null
+}
+```
+
+---
+
+## 三、前端演示台与子女端接口（杨海英主用）
+
+### 2. 获取首页全量快照：`GET /api/v1/dashboard/{user_id}`
+用于渲染“王奶奶的家”设备状态、最近时间线、当前告警卡片与设备自检健康度。
+
+**响应示例：**
+```json
+{
+  "elder": {
+    "user_id": "elder_001",
+    "name": "王奶奶",
+    "age": 72,
+    "dialect": "河南话",
+    "living_mode": "alone",
+    "baseline_summary": "平时 06:50 烧水，07:30 开大门，21:40 关电视"
+  },
+  "devices": [
+    {
+      "device_id": "kettle_plug_01",
+      "name": "电水壶智能插座",
+      "type": "smart_plug",
+      "online": true,
+      "self_check_ok": true,
+      "last_value": "0.0W（今日未通电）",
+      "last_seen": "2026-12-08T07:10:00+08:00",
+      "is_real_hardware": true
+    },
+    {
+      "device_id": "front_door_01",
+      "name": "入户门磁",
+      "type": "door_sensor",
+      "online": true,
+      "self_check_ok": true,
+      "last_value": "关闭",
+      "last_seen": "2026-12-08T07:10:00+08:00",
+      "is_real_hardware": true
+    }
+  ],
+  "active_alert": {
+    "alert_id": "alt_0710_01",
+    "level": 3,
+    "title": "妈妈今早还未检测到晨间活动",
+    "status": "WAITING_CHILD_CONFIRM",
+    "timeline": [
+      { "time": "21:40", "text": "昨晚电视关闭，进入夜间休息" },
+      { "time": "06:50", "text": "平时起床烧水" },
+      { "time": "07:10", "text": "晨间活动未出现，音箱主动问候未回应" },
+      { "time": "07:15", "text": "百家安自动拨打老人手机，仍未接听" },
+      { "time": "07:18", "text": "已向您发送提醒，请尽快回拨确认" }
+    ]
+  },
+  "agent_traces": [
+    {
+      "ts": "07:10:01",
+      "stage": "事件中枢 · 规则预筛",
+      "detail": "多源信号全静默，转交 openJiuwen 平安研判 Agent"
+    },
+    {
+      "ts": "07:10:02",
+      "stage": "openJiuwen · WorkflowAgent + Checkpointer",
+      "detail": "启动四级守护工作流，执行第 1 级：语音终端方言问候"
+    }
+  ]
+}
+```
+
+### 3. 评委一键触发预设演示场景：`POST /api/v1/scenarios/{scenario_id}/trigger`
+**内置 5 个 `scenario_id`（真实驱动后端事件中枢与 openJiuwen 多智能体，非假 Mock）：**
+1. `morning_anomaly_no_reply`：07:10 晨间未烧水 + 问候未回应 → 走完四级升级链路（含飞书推送）
+2. `morning_anomaly_elder_ok`：07:10 晨间未烧水 → 音箱问候 → 老人回应“我起晚了，好着呢” → 解除告警并更新记忆基线
+3. `co_emergency_bypass`：一氧化碳/燃气报警 → **绕过大模型秒级直达**，音箱+电视播报自救指引并同步通知子女/邻居
+4. `scam_transfer_warning`：可疑来电 + 异常大额转账风险 → 钱袋子 Agent 中立第三方体面劝说 + 子女知情
+5. `daily_greeting_report`：AI 问安对话提取“膝盖有点疼” → 生成本周平安简报并提醒子女打电话
+
+### 4. 老人语音/电视快捷回应：`POST /api/v1/alerts/{alert_id}/elder-reply`
+```json
+{ "reply_text": "我今天起晚了，好着呢", "channel": "xiaozhi_voice | tv_remote | web_sim" }
+```
+
+### 5. 子女端操作（立即回拨 / 一键联系邻居 / 解除告警）：`POST /api/v1/alerts/{alert_id}/child-action`
+```json
+{ "action": "callback_confirmed_safe | request_neighbor_visit | dismiss" }
+```
+
+### 6. 长期记忆查看与隐私一键删除（呼应隐私合规卖点）
+- `GET /api/v1/memory/{user_id}`：返回作息基线、称呼方言画像、情景记忆条目列表（每条含 `mem_id`、`category`、`content`、`updated_at`）。
+- `DELETE /api/v1/memory/{user_id}/{mem_id}`：删除单条记忆（如老人说“把这个忘了”）。
+- `PATCH /api/v1/consent/{user_id}`：开关“基础守护 / 钱袋子守护 / AI 问安”分模块授权。
+
+### 7. 实时推送流：`WS /ws/events/{user_id}`
+后端每发生一次硬件事件、规则预筛、openJiuwen Agent 思考步骤、语音播报指令或告警升级，实时推送 JSON 帧到前端大屏（含 `voice_tts_text` 字段供前端浏览器直接朗读）。
