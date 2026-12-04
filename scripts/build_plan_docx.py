@@ -299,11 +299,11 @@ def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]]) -
             cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
             set_cell_shading(cell, bg)
             pad_x = 55 if c_idx in center_cols else 95
-            set_cell_margins(cell, top=75, bottom=75, left=pad_x, right=pad_x)
+            set_cell_margins(cell, top=62, bottom=62, left=pad_x, right=pad_x)
             p = cell.paragraphs[0]
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = 1.28
+            p.paragraph_format.line_spacing = 1.22
             if c_idx in center_cols:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             val = row_vals[c_idx].strip() if c_idx < len(row_vals) else ""
@@ -415,8 +415,8 @@ def parse_and_build() -> None:
     sec = doc.sections[0]
     sec.page_width = Cm(21.0)
     sec.page_height = Cm(29.7)
-    sec.top_margin = Cm(2.1)
-    sec.bottom_margin = Cm(2.0)
+    sec.top_margin = Cm(1.95)
+    sec.bottom_margin = Cm(1.85)
     sec.left_margin = Cm(2.2)
     sec.right_margin = Cm(2.2)
     sec.different_first_page_header_footer = True
