@@ -17,7 +17,13 @@ class Settings:
     llm_api_key: str = os.getenv("LLM_API_KEY", "")
     llm_api_base: str = os.getenv("LLM_API_BASE", "https://dashscope.aliyuncs.com/compatible-mode/v1")
     llm_model_name: str = os.getenv("LLM_MODEL_NAME", "qwen-plus")
+    llm_fast_model_name: str = os.getenv("LLM_FAST_MODEL_NAME", "qwen-plus")
     mode: str = os.getenv("BAIJIAAN_MODE", "sim")
+    api_token: str = os.getenv("BAIJIAAN_API_TOKEN", "")
+    feishu_webhook_url: str = os.getenv("FEISHU_WEBHOOK_URL", "")
+    ha_base_url: str = os.getenv("HA_BASE_URL", "http://127.0.0.1:8123")
+    ha_access_token: str = os.getenv("HA_ACCESS_TOKEN", "")
+    db_path: Path = Path(os.getenv("BAIJIAAN_DB_PATH", str(PROJECT_ROOT / "data" / "baijiaan_runtime.sqlite3")))
 
     @property
     def has_real_llm_key(self) -> bool:

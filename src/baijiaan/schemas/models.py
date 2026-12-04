@@ -1,0 +1,137 @@
+"""Pydantic contracts aligned 1:1 with docs/api_contract_v1.md."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Literal, Optional
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+from baijiaan.schemas.events import StandardEvent
+
+
+class EventIngestRequest(BaseModel):
+    """Payload accepted by POST /api/v1/events from hardware bridge or web simulator."""
+
+    user_id: str = "elder_001"
+    source: str
+    type: str
+    ts: Optional[datetime] = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+    confidence: float = Field(default=0.95, ge=0.0, le=1.0)
+    sensitivity: Literal["low", "mid", "high"] = "low"
+
+    def to_standard_event(self) -> StandardEvent:
+        return StandardEvent(
+            user_id=self.user_id,
+            source=self.source,
+            type=self.type,
+            ts=self.ts or datetime.now(timezone.utc),
+            payload=self.payload,
+            confidence=self.confidence,
+            sensitivity=self.sensitivity,
+        )
+
+
+class DeviceStatus(BaseModel):
+    device_id: str
+    name: str
+    type: str
+    online: bool = True
+    self_check_ok: bool = True
+    self_check_note: str = "读数正常"
+    last_value: str = ""
+    last_seen: str = ""
+    is_real_hardware: bool = False
+
+
+class TimelineItem(BaseModel):
+    time: str
+    text: str
+
+
+class ActiveAlert(BaseModel):
+    alert_id: str = Field(default_factory=lambda: f"alt_{uuid4().hex[:8]}")
+    user_id: str = "elder_001"
+    category: Literal["morning_anomaly", "emergency", "scam_risk", "sos", "device_fault"] = "morning_anomaly"
+    level: int = Field(default=1, ge=1, le=4)
+    title: str
+    status: str = "WAITING_ELDER_REPLY"
+    voice_prompt: str = ""
+    timeline: list[TimelineItem] = Field(default_factory=list)
+    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
+    resolved: bool = False
+
+
+class AgentTrace(BaseModel):
+    ts: str = Field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
+    stage: str
+    detail: str
+    route: Optional[str] = None
+    model: Optional[str] = None
+    latency_ms: Optional[int] = None
+
+
+class ElderProfile(BaseModel):
+    user_id: str = "elder_001"
+    name: str = "王奶奶"
+    age: int = 72
+    dialect: str = "河南话"
+    living_mode: Literal["alone", "couple"] = "alone"
+    baseline_kettle_time: str = "06:50"
+    baseline_summary: str = "平时 06:50 烧水，07:30 开大门，21:40 关电视；日常消费单笔约 20–150 元"
+    child_name: str = "儿子小李（杭州）"
+    neighbor_name: str = "邻居张婶 / 社区网格员"
+
+
+class MemoryItem(BaseModel):
+    mem_id: str = Field(default_factory=lambda: f"mem_{uuid4().hex[:8]}")
+    user_id: str = "elder_001"
+    category: Literal["profile", "baseline", "health", "episode", "feedback"] = "episode"
+    content: str
+    updated_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
+
+class ConsentConfig(BaseModel):
+    user_id: str = "elder_001"
+    basic_guard: bool = True
+    money_guard: bool = True
+    ai_greeting: bool = True
+    child_share_summary_only: bool = True
+
+
+class DashboardSnapshot(BaseModel):
+    elder: ElderProfile
+    devices: list[DeviceStatus]
+    active_alert: Optional[ActiveAlert] = None
+    agent_traces: list[AgentTrace] = Field(default_factory=list)
+    weekly_brief: Optional[str] = None
+    consent: ConsentConfig = Field(default_factory=ConsentConfig)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+
+
+class EventResponse(BaseModel):
+    ok: bool = True
+    event_id: str
+    route: Literal["rule_fast_path", "urgent_bypass_llm", "openjiuwen_agent", "guardrail_blocked"]
+    summary: str
+    voice_tts_text: Optional[str] = None
+    active_alert: Optional[ActiveAlert] = None
+    traces: list[AgentTrace] = Field(default_factory=list)
+
+
+class ElderReplyRequest(BaseModel):
+    reply_text: str
+    channel: Literal["xiaozhi_voice", "tv_remote", "web_sim"] = "web_sim"
+
+
+class ChildActionRequest(BaseModel):
+    action: Literal["callback_confirmed_safe", "request_neighbor_visit", "dismiss"]
+    note: str = ""
+
+
+class ConsentUpdateRequest(BaseModel):
+    basic_guard: Optional[bool] = None
+    money_guard: Optional[bool] = None
+    ai_greeting: Optional[bool] = None
+    child_share_summary_only: Optional[bool] = None

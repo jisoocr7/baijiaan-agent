@@ -37,6 +37,15 @@ cp .env.example .env
 
 # 3. 运行 openJiuwen 最小环境验证脚本
 uv run python scripts/verify_openjiuwen.py
+
+# 4. 运行全量 11 项后端与真实千问多智能体端到端测试
+uv run python scripts/smoke_test_backend.py
+
+# 5. 启动 FastAPI 后端服务（访问 http://127.0.0.1:8000/docs 可视化调试全部接口）
+uv run uvicorn baijiaan.api.app:app --host 0.0.0.0 --port 8000
+
+# 6. 硬件端跨城桥接测试（供硬件负责人本地运行）
+uv run python -m baijiaan.adapters.edge_bridge --backend http://127.0.0.1:8000 --test
 ```
 
 ## 四、第三方开源依赖与许可声明
