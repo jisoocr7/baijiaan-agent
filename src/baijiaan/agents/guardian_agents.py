@@ -34,6 +34,7 @@ class AgentCallResult:
     latency_ms: int
     used_real_llm: bool
     guardrail_flagged: bool = False
+    guardrail_reason: str = ""
 
 
 class PromptInjectionGuard:
@@ -90,11 +91,12 @@ class BaiJiaAnAgentBrain:
         model_name = self.settings.llm_fast_model_name if fast else self.settings.llm_model_name
         if flagged:
             return AgentCallResult(
-                text=f"【安全护栏已拦截】检测到外部消息夹带疑似提示注入指令（{reason}），已禁止执行未授权操作并提醒老人核实。",
+                text="这条陌生消息带有诱导关闭提醒的可疑指令，百家安安全护栏已自动拦截。咱先别着急转账或提供验证码，有事先和家人通个电话确认一下！",
                 model="guardrail",
                 latency_ms=1,
                 used_real_llm=False,
                 guardrail_flagged=True,
+                guardrail_reason=reason,
             )
 
         if not self.settings.has_real_llm_key:

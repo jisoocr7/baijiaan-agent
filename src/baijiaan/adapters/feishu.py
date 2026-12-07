@@ -8,6 +8,21 @@ import httpx
 from baijiaan.schemas.models import ActiveAlert
 
 
+_STATUS_LABELS: dict[str, str] = {
+    "WAITING_ELDER_REPLY": "等待老人语音/电视回应",
+    "WAITING_CHILD_CONFIRM": "等待子女回拨确认",
+    "EMERGENCY_NOTIFIED_ALL": "高危紧急 · 已全员通知",
+    "CHILD_NOTIFIED_ADVISORY": "风险摘要已同步子女知情",
+    "GUARDRAIL_BLOCKED_ADVISORY": "安全护栏已拦截 · 已通知子女知情",
+    "ESCALATED_TO_COMMUNITY": "已升级通知邻居/社区上门",
+    "ESCALATED_AFTER_DISTRESS_REPLY": "老人疑似不适 · 已紧急升级",
+    "RESOLVED_BY_ELDER": "老人本人已确认安全",
+    "CONFIRMED_SAFE_BY_CHILD": "子女已回拨确认安全",
+    "NEIGHBOR_DISPATCHED": "已派发邻居上门核实",
+    "DISMISSED_BY_CHILD": "子女已确认结束提醒",
+}
+
+
 class FeishuNotifier:
     """Sends BaiJiaAn safety reminder cards to a Feishu group webhook."""
 
@@ -16,13 +31,14 @@ class FeishuNotifier:
 
     def build_card_payload(self, alert: ActiveAlert, voice_prompt: str = "") -> dict[str, Any]:
         header_template = "red" if alert.level >= 4 else "orange"
+        status_cn = _STATUS_LABELS.get(alert.status, alert.status)
         timeline_md = "\n".join(f"- **{item.time}**　{item.text}" for item in alert.timeline)
         elements: list[dict[str, Any]] = [
             {
                 "tag": "div",
                 "text": {
                     "tag": "lark_md",
-                    "content": f"**⚠️ {alert.title}**\n当前级别：第 {alert.level} 级（{alert.status}）",
+                    "content": f"**⚠️ {alert.title}**\n当前级别：第 {alert.level} 级（{status_cn}）",
                 },
             },
             {"tag": "hr"},

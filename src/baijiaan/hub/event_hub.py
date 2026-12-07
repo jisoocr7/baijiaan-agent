@@ -365,21 +365,26 @@ class BaiJiaAnEventHub:
                     summary="老人尚未开启「钱袋子守护」分项授权，已遵守最小权限原则跳过监测。",
                 )
             self.metrics["openjiuwen_agent"] += 1
+            opened_bank = bool(event.payload.get("opened_bank_app", True))
             desc = (
-                f"可疑来电={event.payload.get('call_risk', '疑似公检法/养生课')}，"
-                f"打开银行/支付应用={event.payload.get('opened_bank_app', True)}，"
-                f"金额={event.payload.get('amount', 8800)}元，"
-                f"商户={event.payload.get('merchant_category', '私域养生直播间')}"
+                f"可疑来电：{event.payload.get('call_risk', '疑似公检法/养生课')}；"
+                f"{'已打开银行/支付应用' if opened_bank else '暂未打开银行应用'}，"
+                f"涉及金额约 {event.payload.get('amount', 8800)} 元（{event.payload.get('merchant_category', '私域养生直播间')}）"
             )
             untrusted = str(event.payload.get("raw_sms_hint", ""))
             mem_ctx = self.memory.memory_context_text(event.user_id)
             res = await self.brain.analyze_money_risk(profile, desc, mem_ctx, untrusted_text=untrusted)
             if res.guardrail_flagged:
                 self.metrics["guardrail_blocked"] += 1
+            trace_detail = (
+                f"安全护栏已强制拦截恶意提示注入（{res.guardrail_reason}），禁止执行未授权操作并安全提醒老人。"
+                if res.guardrail_flagged
+                else f"风险研判完成（{desc}）→ 生成中立第三方劝说话术。"
+            )
             t_money = self._add_trace(
                 event.user_id,
                 "openJiuwen · 钱袋子守护 Agent" if not res.guardrail_flagged else "openJiuwen · 安全护栏 Guardrail",
-                f"风险研判完成（{desc}）→ 生成中立第三方劝说话术。",
+                trace_detail,
                 route="guardrail_blocked" if res.guardrail_flagged else "openjiuwen_agent",
                 model=res.model,
                 latency_ms=res.latency_ms,
@@ -389,12 +394,23 @@ class BaiJiaAnEventHub:
                 user_id=event.user_id,
                 category="scam_risk",
                 level=3,
-                title="钱袋子风险提醒：检测到可疑来电与大额支付信号",
-                status="CHILD_NOTIFIED_ADVISORY",
+                title=(
+                    "安全护栏拦截：外部可疑消息含提示注入指令"
+                    if res.guardrail_flagged
+                    else "钱袋子风险提醒：检测到可疑来电与大额支付信号"
+                ),
+                status="GUARDRAIL_BLOCKED_ADVISORY" if res.guardrail_flagged else "CHILD_NOTIFIED_ADVISORY",
                 voice_prompt=res.text,
                 timeline=[
                     TimelineItem(time=self._now_hm(), text=desc),
-                    TimelineItem(time=self._now_hm(), text="已由语音终端以中立第三方语气先提醒老人本人（不冻结、不控制）"),
+                    TimelineItem(
+                        time=self._now_hm(),
+                        text=(
+                            "百家安安全护栏已识别并拦截外部恶意指令，同步温和提醒老人核实"
+                            if res.guardrail_flagged
+                            else "已由语音终端以中立第三方语气先提醒老人本人（不冻结、不控制）"
+                        ),
+                    ),
                     TimelineItem(time=self._now_hm(), text=f"已仅同步风险摘要给 {profile.child_name} 知情"),
                 ],
             )
