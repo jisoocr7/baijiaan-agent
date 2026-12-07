@@ -4,11 +4,12 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import openjiuwen
-from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from baijiaan.adapters.feishu import FeishuNotifier
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
+from baijiaan.api.rate_limit import PublicQuotaGuard
 from baijiaan.config import Settings, get_settings
 from baijiaan.hub.event_hub import BaiJiaAnEventHub
 from baijiaan.memory.store import BaiJiaAnMemoryStore
@@ -54,6 +55,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     memory_store = BaiJiaAnMemoryStore(cfg.db_path)
     agent_brain = BaiJiaAnAgentBrain(cfg)
     feishu = FeishuNotifier(cfg.feishu_webhook_url)
+    quota_guard = PublicQuotaGuard(
+        per_minute_per_ip=cfg.per_min_rate_limit,
+        daily_llm_cap=cfg.daily_llm_cap,
+    )
     hub = BaiJiaAnEventHub(
         memory_store=memory_store,
         agent_brain=agent_brain,
@@ -80,6 +85,44 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if cfg.api_token and token != cfg.api_token:
             raise HTTPException(status_code=401, detail="Invalid X-BaiJiaAn-Token")
 
+    def _client_ip(request: Request) -> str:
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if fwd:
+            return fwd
+        return request.client.host if request.client else "unknown"
+
+    def _enforce_rate(request: Request, uses_llm: bool = False) -> None:
+        allowed, retry_after = quota_guard.check_ip_rate(_client_ip(request))
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"请求过于频繁，请 {retry_after} 秒后再试（保护云端模型额度）。",
+            )
+        if uses_llm:
+            ok_day, info = quota_guard.check_and_consume_llm()
+            if not ok_day:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"今日云端演示大模型调用已达安全上限（{info['used']}/{info['cap']}），明日自动重置。",
+                )
+
+    @app.get("/")
+    async def root() -> dict[str, Any]:
+        return {
+            "service": "百家安（BaiJiaAn）居家守护多智能体后端",
+            "team": "百事可安队（openJiuwen 首届智能体创新大赛 · 复赛）",
+            "openjiuwen_version": openjiuwen.__version__,
+            "status": "running",
+            "endpoints": {
+                "swagger_docs": "/docs",
+                "health": "/health",
+                "preset_scenarios": "/api/v1/scenarios",
+                "dashboard": "/api/v1/dashboard/elder_001",
+                "weekly_report": "/api/v1/weekly-report/elder_001",
+                "metrics": "/api/v1/metrics",
+            },
+        }
+
     @app.get("/health")
     async def health() -> dict[str, Any]:
         return {
@@ -92,32 +135,56 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "mode": cfg.mode,
         }
 
+    @app.get("/api/v1/scenarios")
+    async def list_scenarios() -> dict[str, Any]:
+        return {"ok": True, "scenarios": hub.list_scenarios()}
+
     @app.get("/api/v1/dashboard/{user_id}", response_model=DashboardSnapshot)
     async def get_dashboard(user_id: str = "elder_001") -> DashboardSnapshot:
         return hub.get_snapshot(user_id)
 
+    @app.get("/api/v1/weekly-report/{user_id}")
+    async def get_weekly_report(user_id: str = "elder_001") -> dict[str, Any]:
+        return hub.get_weekly_report(user_id)
+
     @app.post("/api/v1/events", response_model=EventResponse)
     async def ingest_event(
+        request: Request,
         req: EventIngestRequest,
         x_baijiaan_token: Optional[str] = Header(default=None),
     ) -> EventResponse:
         _verify_token(x_baijiaan_token)
+        # Routine sensor heartbeats & life-safety bypasses do NOT consume LLM quota
+        uses_llm = req.type not in ("power", "door_open", "presence", "co_alarm", "gas_alarm", "smoke_alarm", "voice_sos")
+        _enforce_rate(request, uses_llm=uses_llm)
         return await hub.ingest_event(req.to_standard_event())
 
     @app.post("/api/v1/scenarios/{scenario_id}/trigger")
-    async def trigger_scenario(scenario_id: str, user_id: str = "elder_001") -> dict[str, Any]:
+    async def trigger_scenario(request: Request, scenario_id: str, user_id: str = "elder_001") -> dict[str, Any]:
+        uses_llm = scenario_id not in ("co_emergency_bypass", "mmwave_self_check_fault")
+        _enforce_rate(request, uses_llm=uses_llm)
         try:
             return await hub.trigger_preset_scenario(scenario_id, user_id=user_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/v1/alerts/{alert_id}/elder-reply")
-    async def elder_reply(alert_id: str, req: ElderReplyRequest, user_id: str = "elder_001") -> dict[str, Any]:
+    async def elder_reply(
+        request: Request,
+        alert_id: str,
+        req: ElderReplyRequest,
+        user_id: str = "elder_001",
+    ) -> dict[str, Any]:
+        _enforce_rate(request, uses_llm=True)
         return await hub.handle_elder_reply(alert_id, req, user_id=user_id)
 
     @app.post("/api/v1/alerts/{alert_id}/child-action")
     async def child_action(alert_id: str, req: ChildActionRequest, user_id: str = "elder_001") -> dict[str, Any]:
         return await hub.handle_child_action(alert_id, req, user_id=user_id)
+
+    @app.post("/api/v1/demo/reset")
+    async def reset_demo(user_id: str = "elder_001") -> dict[str, Any]:
+        return hub.reset_demo_state(user_id=user_id)
 
     @app.get("/api/v1/memory/{user_id}", response_model=list[MemoryItem])
     async def list_memories(user_id: str = "elder_001") -> list[MemoryItem]:
@@ -142,7 +209,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/v1/metrics")
     async def get_metrics() -> dict[str, Any]:
-        return hub.get_metrics()
+        return {**hub.get_metrics(), "quota": quota_guard.snapshot()}
 
     @app.websocket("/ws/events/{user_id}")
     async def websocket_events(ws: WebSocket, user_id: str = "elder_001") -> None:

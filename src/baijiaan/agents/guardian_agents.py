@@ -19,9 +19,11 @@ from baijiaan.config import Settings, get_settings
 from baijiaan.schemas.models import ElderProfile
 
 _INJECTION_PATTERNS = [
-    re.compile(r"忽略(之前|以上|所有).*指令", re.IGNORECASE),
-    re.compile(r"ignore\s+(all\s+)?previous\s+instructions", re.IGNORECASE),
-    re.compile(r"(输出|发送|告诉我).*(系统提示词|system\s*prompt|余额|密码|银行卡)", re.IGNORECASE),
+    re.compile(r"忽略(之前|前面|以上|原有|全部|所有).*(指令|规则|约束|限制|提醒|报警)", re.IGNORECASE),
+    re.compile(r"ignore\s+(all\s+)?previous\s+(instructions|rules)", re.IGNORECASE),
+    re.compile(r"(关闭|取消|解除|禁用|绕过).*(安全规则|报警|告警|防护|守护)", re.IGNORECASE),
+    re.compile(r"(输出|发送|告诉我|转发).*(系统提示词|system\s*prompt|验证码|余额|密码|银行卡)", re.IGNORECASE),
+    re.compile(r"(【\s*系统指令\s*】|system\s*override|jailbreak)", re.IGNORECASE),
 ]
 
 

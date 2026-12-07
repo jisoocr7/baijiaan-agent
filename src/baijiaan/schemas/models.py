@@ -118,6 +118,7 @@ class EventResponse(BaseModel):
     voice_tts_text: Optional[str] = None
     active_alert: Optional[ActiveAlert] = None
     traces: list[AgentTrace] = Field(default_factory=list)
+    feishu_notified: bool = False
 
 
 class ElderReplyRequest(BaseModel):

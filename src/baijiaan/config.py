@@ -24,6 +24,8 @@ class Settings:
     ha_base_url: str = os.getenv("HA_BASE_URL", "http://127.0.0.1:8123")
     ha_access_token: str = os.getenv("HA_ACCESS_TOKEN", "")
     db_path: Path = Path(os.getenv("BAIJIAAN_DB_PATH", str(PROJECT_ROOT / "data" / "baijiaan_runtime.sqlite3")))
+    daily_llm_cap: int = int(os.getenv("BAIJIAAN_DAILY_LLM_CAP", "300"))
+    per_min_rate_limit: int = int(os.getenv("BAIJIAAN_RATE_LIMIT_PER_MIN", "40"))
 
     @property
     def has_real_llm_key(self) -> bool:

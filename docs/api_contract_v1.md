@@ -129,12 +129,21 @@
 ```
 
 ### 3. 评委一键触发预设演示场景：`POST /api/v1/scenarios/{scenario_id}/trigger`
-**内置 5 个 `scenario_id`（真实驱动后端事件中枢与 openJiuwen 多智能体，非假 Mock）：**
-1. `morning_anomaly_no_reply`：07:10 晨间未烧水 + 问候未回应 → 走完四级升级链路（含飞书推送）
-2. `morning_anomaly_elder_ok`：07:10 晨间未烧水 → 音箱问候 → 老人回应“我起晚了，好着呢” → 解除告警并更新记忆基线
-3. `co_emergency_bypass`：一氧化碳/燃气报警 → **绕过大模型秒级直达**，音箱+电视播报自救指引并同步通知子女/邻居
-4. `scam_transfer_warning`：可疑来电 + 异常大额转账风险 → 钱袋子 Agent 中立第三方体面劝说 + 子女知情
-5. `daily_greeting_report`：AI 问安对话提取“膝盖有点疼” → 生成本周平安简报并提醒子女打电话
+- 可先调用 **`GET /api/v1/scenarios`** 获取全部预设演示场景的中文标题、徽章与简介，供前端自动渲染体验按钮。
+- **内置 7 个 `scenario_id`（全部真实驱动后端事件中枢与 openJiuwen 多智能体，非假 Mock）：**
+  1. `morning_anomaly_no_reply`：07:10 晨间未烧水 + 问候未回应 → 走完四级升级链路（含飞书推送）
+  2. `morning_anomaly_elder_ok`：07:10 晨间未烧水 → 音箱问候 → 老人回应“我起晚了，好着呢” → 解除告警并更新记忆基线
+  3. `co_emergency_bypass`：一氧化碳/燃气报警 → **绕过大模型秒级直达**，音箱+电视播报自救指引并同步通知子女/邻居
+  4. `scam_transfer_warning`：可疑来电 + 异常大额转账风险 → 钱袋子 Agent 中立第三方体面劝说 + 子女知情
+  5. `prompt_injection_defense`：恶意短信提示注入攻击（试图关闭报警）→ **`openJiuwen` 安全护栏强制拦截**
+  6. `daily_greeting_report`：AI 问安对话提取“膝盖有点疼” → 生成本周平安简报并提醒子女打电话
+  7. `mmwave_self_check_fault`：毫米波连续 3 次能量值僵死 → 触发“**在线 ≠ 在工作**”设备自检故障提醒（不误报老人异常）
+
+- **补充实用接口**：
+  - `GET /`：服务欢迎页与全量核心接口入口索引；
+  - `GET /api/v1/weekly-report/{user_id}`：获取最新一周平安简报与健康记忆列表；
+  - `POST /api/v1/demo/reset?user_id=elder_001`：一键重置当前演示告警与设备瞬态（保留长期记忆，方便评委与拍视频反复重演）；
+  - `GET /api/v1/metrics`：查看规则快路径/紧急直达/openJiuwen 路由占比、省 token 比例及公网防刷限流余量。
 
 ### 4. 老人语音/电视快捷回应：`POST /api/v1/alerts/{alert_id}/elder-reply`
 ```json
