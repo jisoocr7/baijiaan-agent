@@ -1,6 +1,7 @@
 # 生态使用与贡献说明
 
-> **参赛团队**：百事可安队（作品：《百家安 —— 做老百姓的 Agent》，设备互联赛道）  
+> **参赛团队**：百事可安队（作品：《百家安 —— 做老百姓的 Agent》，设备互联赛道；团队成员：韦昊、杨海英、谢政茹）  
+> **团队社区贡献账号**：GitHub / openJiuwen Agentic Hub **`@jisoocr7`**（队长 韦昊；下文所有 Agentic Hub 生态资产与 `openJiuwen-ai/agent-core` Issue 均由本队该账号发布，包内 `LICENSE` / `README.md` / `manifest.json` 均署名 `Team BaiShiKeAn (BaiJiaAn)`）  
 > **openJiuwen 运行版本**：`openjiuwen==0.1.21`（Python 3.12，已稳定运行于阿里云杭州公网服务器 `http://47.110.151.209:8000`）
 
 ---
@@ -79,13 +80,13 @@
 | 1 | **`Home Assistant IoT Connector`** (`home-assistant-iot-connector`) | **连接器 (`agent-mcp`)** | `1.0.0` | https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.0 <br>(`asset_id: d263ef9674324b39832a5c91e286fe8c`) | 面向所有物理世界 IoT + openJiuwen Agent 场景，以标准 `stdio-mcp` 提供三大能力：① Tier-0 高危事件 0 token `<5ms` 绕过大模型直达；② Tier-1 日常传感规则快路径（实测省 80%+ token）；③ 传感器“在线≠在工作”假在线自检。 | 已提交至公开市场（审核中） |
 | 2 | **`先确认后分级升级守护 Skill`** (`confirm-then-escalate-skill`) | **Skill (`skill`)** | `1.0.0` | https://agentichub.openjiuwen.com/assets/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0 <br>(`plugin_id: f1dc8a4f72874ff69934c78c732dc3b0`) | 基于 `openJiuwen Workflow` 封装“先温和确认本人 → 平安回复自动撤警并沉淀基线反馈 / 遇险词直跳最高级 / 超时按 L1→L4 逐级通知”的跨行业守护技能，适用于独居守护、单人作业巡检、慢病随访与运维值班告警，杜绝误报疲劳。 | 已提交至公开市场（审核中） |
 
-*(注：两项资产的完整源码、单元测试与打包脚本均保存在本仓库 `ecosystem_assets/` 目录，且提交审核与发布成功的高清证据截图均已留存。)*
+*(注：上述两项资产均由本队队长账号 **`@jisoocr7`** 发布，包内均署名 `Team BaiShiKeAn (BaiJiaAn)`；完整源码、单元测试与打包脚本均保存在本仓库 `ecosystem_assets/` 目录，且提交审核与发布成功的高清证据截图均已留存。)*
 
 ---
 
 ### 2.2 issue / PR
 
-团队在真实基于 `openjiuwen==0.1.21` 开发与部署 2GB 内存云服务器的过程中，发现并本地最小复现了 3 个框架级工程痛点，已全部向官方仓库 **`openJiuwen-ai/agent-core`** 提交高质量 Issue（含完整环境信息、最小复现脚本、预期行为与已验证规避方案）：
+团队在真实基于 `openjiuwen==0.1.21` 开发与部署 2GB 内存云服务器的过程中，发现并本地最小复现了 3 个框架级工程痛点，已全部由队长账号 **`@jisoocr7`** 向官方仓库 **`openJiuwen-ai/agent-core`** 提交高质量 Issue（含完整环境信息、最小复现脚本、预期行为与已验证规避方案）：
 
 | # | 仓库与编号 | 类型 | 标题与核心贡献内容 | 公开访问链接 |
 |---|---|---|---|---|
