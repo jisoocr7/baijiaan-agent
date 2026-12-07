@@ -1,0 +1,11 @@
+{
+  "fields": [
+    {
+      "key": "HA_ACCESS_TOKEN",
+      "label": "Home Assistant Long-Lived Access Token",
+      "description": "Home Assistant REST API bearer token (optional when running in direct ESP32 HTTP event ingestion mode)",
+      "required": false,
+      "secret": true
+    }
+  ]
+}

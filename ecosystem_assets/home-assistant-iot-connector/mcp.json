@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "home-assistant-iot-connector": {
+      "command": "python",
+      "args": ["scripts/mcp_server.py"],
+      "env": {
+        "HA_BASE_URL": "http://127.0.0.1:8123",
+        "HA_ACCESS_TOKEN": "${HA_ACCESS_TOKEN}"
+      }
+    }
+  }
+}

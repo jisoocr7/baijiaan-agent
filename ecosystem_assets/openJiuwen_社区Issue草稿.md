@@ -2,7 +2,7 @@
 
 > **用途**：对应复赛评分项「openJiuwen 生态贡献 · 2.2 issue / PR」。以下 3 份 Issue 均为团队在真实构建《百家安》多智能体后端过程中**亲身遇到并已本地实测验证**的工程痛点，绝非凑数水帖。
 > **官方仓库提交入口**：
-> - GitHub：https://github.com/openJiuwen/agent-core/issues/new
+> - GitHub：https://github.com/openJiuwen-ai/agent-core/issues/new
 > - GitCode / AtomGit（若 GitHub 慢可选）：https://gitcode.com/openJiuwen/agent-core/issues
 >
 > *(建议由韦昊、谢政茹、杨海英分别用自己的社区账号提交 1–2 个，全队凑齐 3–5 个真实公开链接写入 `ecosystem/ecosystem_report.md` 并把截图存入 `过程记录/04_生态贡献证明/`！)*

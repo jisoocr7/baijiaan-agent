@@ -1,0 +1,20 @@
+{
+  "package_type": "mcp",
+  "id": "home-assistant-iot-connector",
+  "name": "home-assistant-iot-connector",
+  "display_name": "Home Assistant IoT Connector",
+  "version": "1.0.0",
+  "description": "面向 openJiuwen 的 Home Assistant / ESP32 通用物联网接入连接器，内置高危事件 0 token 毫秒级绕过大模型直达、日常传感规则快路径（实测省 80%+ token）与传感器“在线≠在工作”假在线自检。",
+  "icon": "assets/icon.png",
+  "integration": {
+    "type": "stdio-mcp",
+    "file": "mcp.json"
+  },
+  "credentials": {
+    "type": "token",
+    "file": "token-schema.json"
+  },
+  "license": "Apache-2.0",
+  "author": "Team BaiShiKeAn (BaiJiaAn)",
+  "tags": ["connector", "iot", "home-assistant", "esp32", "edge-ai"]
+}
