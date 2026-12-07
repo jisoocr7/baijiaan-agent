@@ -235,6 +235,8 @@ def compute_col_widths(headers: list[str], rows: list[list[str]], total_cm: floa
             fixed[i] = 2.0
         elif h_clean == "成员":
             fixed[i] = 2.05
+        elif h_clean in ("软件 / 工具", "App 名称"):
+            fixed[i] = 2.65
     rem_cm = total_cm - sum(fixed.values())
     flex_indices = [i for i in range(n) if i not in fixed]
     scores = {}
