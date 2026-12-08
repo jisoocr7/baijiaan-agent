@@ -51,6 +51,8 @@ BUY_ITEMS = [
         "sku": "小米智能插座3（主图带电量/功率统计）",
         "qty": "1 个",
         "price": "¥52.9\n(原¥56.9免邮)",
+        "diff": "★☆☆☆☆（极低）",
+        "time": "约 1–1.5 小时（配网 + HA 读功率 + 连云端）",
         "shop": "米粉优选正品智能设备（淘宝 4.7分，沿用原链接）",
         "links": [
             ("主推荐现货链接", "https://item.taobao.com/item.htm?id=839356298933&skuId=5604709325146"),
@@ -66,6 +68,8 @@ BUY_ITEMS = [
         "sku": "选「0.91寸OLED-N16R8-散件」+ USB线「默认不配」+ 电池板「不需要」；官方图文已确认全套排针已焊免动烙铁，内含主板+0.91屏+INMP441麦+MAX98357功放+喇叭+3按键+2块400孔面包板+盒装跳线！",
         "qty": "1 套",
         "price": "¥69\n(+运费¥6=¥75)",
+        "diff": "★★★☆☆（中等）",
+        "time": "约 2–3 小时（照 B 站插线 1h + 烧录配网 + MCP 对接）",
         "shop": "源地工作室 VCC GND studio（4.8分/99.5%好评，沿用原链接）",
         "links": [
             ("小智免焊散件套件链接", "https://item.taobao.com/item.htm?id=879338751752&skuId=5763116369428"),
@@ -80,6 +84,8 @@ BUY_ITEMS = [
         "sku": "单一规格（直接拍即可）",
         "qty": "1 套",
         "price": "¥6.23\n(免运费)",
+        "diff": "★☆☆☆☆（极低）",
+        "time": "约 15 分钟（2 根线直插 GPIO6/GND，固件已写好）",
         "shop": "深圳市优信电子科技有限公司（4.9分，以下 4–5 件同店合单！）",
         "links": [
             ("优信电子·有线门磁链接", "https://item.taobao.com/item.htm?id=559253594242"),
@@ -94,6 +100,8 @@ BUY_ITEMS = [
         "sku": "选「LD2410C雷达感应模块」（已焊 5 脚排针；注意勿选错旁边的 LD2410C-P）",
         "qty": "1 个",
         "price": "¥18.69\n(免运费)",
+        "diff": "★★☆☆☆（较低）",
+        "time": "约 30–45 分钟（插 4 根杜邦线 + 串口验证能量值）",
         "shop": "深圳市优信电子科技有限公司（同店合单，沿用原链接）",
         "links": [
             ("优信电子·HLK-LD2410C 链接", "https://item.taobao.com/item.htm?id=704701002325&skuId=6132815089886"),
@@ -108,6 +116,8 @@ BUY_ITEMS = [
         "sku": "选「ESP32-C3开发板_简约版_焊接」（只买 1 块！务必选带 _焊接 后缀，免动烙铁）",
         "qty": "1 块",
         "price": "¥13.23\n(免运费)",
+        "diff": "★★☆☆☆（较低）",
+        "time": "约 40–60 分钟（Arduino 填 Wi-Fi 密码一键烧录现成固件）",
         "shop": "深圳市优信电子科技有限公司（同店合单，沿用原链接）",
         "links": [
             ("优信电子·ESP32-C3 简约版_焊接链接", "https://item.taobao.com/item.htm?id=963968745443&skuId=5902293825600"),
@@ -122,6 +132,8 @@ BUY_ITEMS = [
         "sku": "选「红色 红色帽」（3 脚已焊排针，直插杜邦线）",
         "qty": "1 个",
         "price": "¥1.38\n(合单免邮)",
+        "diff": "★☆☆☆☆（极低）",
+        "time": "约 10 分钟（插 3 根杜邦线，按下测飞书紧急卡片）",
         "shop": "深圳市优信电子科技有限公司（同店合单，沿用原链接）",
         "links": [
             ("优信电子·大按键模块链接", "https://item.taobao.com/item.htm?id=564674095028"),
@@ -136,6 +148,8 @@ BUY_ITEMS = [
         "sku": "选「INMP441麦克风模块_焊接推荐」（已焊排针）",
         "qty": "1 个\n(可选)",
         "price": "¥6.83\n(免运费)",
+        "diff": "★☆☆☆☆（零额外耗时）",
+        "time": "0 分钟（仅作热备件，原配麦损坏时 1 分钟拔插替换）",
         "shop": "深圳市优信电子科技有限公司（同店合单免邮，新核验现货）",
         "links": [
             ("优信电子·备用 INMP441 链接", "https://item.taobao.com/item.htm?id=930040367194&skuId=6136860516663"),
@@ -229,7 +243,7 @@ def add_cover(doc: Document) -> None:
     cell = banner.cell(0, 0)
     cell.width = Cm(16.6)
     style.set_cell_shading(cell, style.HEX_PRIMARY)
-    style.set_cell_margins(cell, top=145, bottom=145, left=195, right=185)
+    style.set_cell_margins(cell, top=110, bottom=110, left=185, right=175)
     style.prevent_row_split(banner.rows[0])
 
     pk = cell.paragraphs[0]
@@ -261,7 +275,7 @@ def add_cover(doc: Document) -> None:
     c = tbl.cell(0, 0)
     c.width = Cm(16.6)
     style.set_cell_shading(c, HEX_AMBER_BG)
-    style.set_cell_margins(c, top=85, bottom=85, left=140, right=125)
+    style.set_cell_margins(c, top=65, bottom=65, left=130, right=120)
     c._tc.get_or_add_tcPr().append(
         parse_xml(
             f"""
@@ -281,9 +295,9 @@ def add_cover(doc: Document) -> None:
     for idx, line in enumerate(notes):
         p = c.paragraphs[0] if idx == 0 else c.add_paragraph()
         p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(2.2 if idx < len(notes) - 1 else 0)
-        p.paragraph_format.line_spacing = 1.24
-        style.add_inline_formatted(p, line, base_size=8.7, base_color=style.COLOR_INK)
+        p.paragraph_format.space_after = Pt(1.5 if idx < len(notes) - 1 else 0)
+        p.paragraph_format.line_spacing = 1.18
+        style.add_inline_formatted(p, line, base_size=8.5, base_color=style.COLOR_INK)
 
 
 def add_buy_table(doc: Document) -> None:
@@ -291,7 +305,7 @@ def add_buy_table(doc: Document) -> None:
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     tbl.autofit = False
     style.set_table_borders(tbl)
-    col_widths = [2.15, 5.85, 2.25, 6.35]
+    col_widths = [1.95, 6.50, 2.05, 6.10]
 
     headers = ["编号与类型", "精准型号、用途与选 SKU 提示", "数量 / 实测价", "店铺与可点击淘宝链接"]
     hdr_row = tbl.rows[0]
@@ -330,7 +344,7 @@ def add_buy_table(doc: Document) -> None:
         else:
             style.set_cell_shading(c0, HEX_BLUE_BG)
             tc = style.COLOR_PRIMARY
-        style.set_cell_margins(c0, top=58, bottom=58, left=65, right=65)
+        style.set_cell_margins(c0, top=40, bottom=40, left=55, right=55)
         p0 = c0.paragraphs[0]
         p0.paragraph_format.space_before = Pt(0)
         p0.paragraph_format.space_after = Pt(2)
@@ -348,38 +362,47 @@ def add_buy_table(doc: Document) -> None:
         c1.width = Cm(col_widths[1])
         c1.vertical_alignment = WD_ALIGN_VERTICAL.TOP
         style.set_cell_shading(c1, bg)
-        style.set_cell_margins(c1, top=58, bottom=58, left=70, right=70)
+        style.set_cell_margins(c1, top=40, bottom=40, left=62, right=62)
         p1 = c1.paragraphs[0]
         p1.paragraph_format.space_before = Pt(0)
-        p1.paragraph_format.space_after = Pt(2)
-        p1.paragraph_format.line_spacing = 1.18
+        p1.paragraph_format.space_after = Pt(1.2)
+        p1.paragraph_format.line_spacing = 1.13
         r1 = p1.add_run(item["name"])
-        style.set_run_font(r1, size=8.6, bold=True, color=style.COLOR_INK)
+        style.set_run_font(r1, size=8.4, bold=True, color=style.COLOR_INK)
 
         p1p = c1.add_paragraph()
         p1p.paragraph_format.space_before = Pt(0)
-        p1p.paragraph_format.space_after = Pt(2)
-        p1p.paragraph_format.line_spacing = 1.18
+        p1p.paragraph_format.space_after = Pt(1.2)
+        p1p.paragraph_format.line_spacing = 1.13
         r1pl = p1p.add_run("用途：")
-        style.set_run_font(r1pl, size=8.0, bold=True, color=style.COLOR_MUTED)
+        style.set_run_font(r1pl, size=7.8, bold=True, color=style.COLOR_MUTED)
         r1pv = p1p.add_run(item["purpose"])
-        style.set_run_font(r1pv, size=8.0, color=style.COLOR_BODY)
+        style.set_run_font(r1pv, size=7.8, color=style.COLOR_BODY)
 
         p1s = c1.add_paragraph()
         p1s.paragraph_format.space_before = Pt(0)
-        p1s.paragraph_format.space_after = Pt(0)
-        p1s.paragraph_format.line_spacing = 1.18
+        p1s.paragraph_format.space_after = Pt(1.2)
+        p1s.paragraph_format.line_spacing = 1.13
         r1sl = p1s.add_run("拍选 SKU：")
-        style.set_run_font(r1sl, size=8.0, bold=True, color=style.COLOR_PRIMARY)
+        style.set_run_font(r1sl, size=7.8, bold=True, color=style.COLOR_PRIMARY)
         r1sv = p1s.add_run(item["sku"])
-        style.set_run_font(r1sv, size=8.0, color=style.COLOR_BODY)
+        style.set_run_font(r1sv, size=7.8, color=style.COLOR_BODY)
+
+        p1d = c1.add_paragraph()
+        p1d.paragraph_format.space_before = Pt(0)
+        p1d.paragraph_format.space_after = Pt(0)
+        p1d.paragraph_format.line_spacing = 1.13
+        r1dl = p1d.add_run("开发难度 / 耗时：")
+        style.set_run_font(r1dl, size=7.8, bold=True, color=RGBColor(0xB4, 0x53, 0x09) if "★★★" in item["diff"] else COLOR_GREEN)
+        r1dv = p1d.add_run(f"{item['diff']} ｜ {item['time']}")
+        style.set_run_font(r1dv, size=7.8, bold=True if "★★★" in item["diff"] else False, color=RGBColor(0x92, 0x40, 0x0E) if "★★★" in item["diff"] else style.COLOR_INK)
 
         # Col 2
         c2 = row.cells[2]
         c2.width = Cm(col_widths[2])
         c2.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
         style.set_cell_shading(c2, bg)
-        style.set_cell_margins(c2, top=58, bottom=58, left=45, right=45)
+        style.set_cell_margins(c2, top=40, bottom=40, left=38, right=38)
         p2 = c2.paragraphs[0]
         p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p2.paragraph_format.space_before = Pt(0)
@@ -399,7 +422,7 @@ def add_buy_table(doc: Document) -> None:
         c3.width = Cm(col_widths[3])
         c3.vertical_alignment = WD_ALIGN_VERTICAL.TOP
         style.set_cell_shading(c3, bg)
-        style.set_cell_margins(c3, top=58, bottom=58, left=70, right=70)
+        style.set_cell_margins(c3, top=40, bottom=40, left=60, right=60)
         p3 = c3.paragraphs[0]
         p3.paragraph_format.space_before = Pt(0)
         p3.paragraph_format.space_after = Pt(2)
@@ -432,8 +455,8 @@ def add_buy_table(doc: Document) -> None:
     ps.paragraph_format.line_spacing = 1.2
     style.add_inline_formatted(
         ps,
-        "**最终总计**：必买核心 6 件（①–⑤，3 家店）= **¥167.43（约 ¥167）**  ｜  加上 ⑥ 备用 INMP441 麦克风（最稳保险版）= **¥174.26（约 ¥174）**。比原购物车立省 **¥545+**！",
-        base_size=8.8,
+        "**最终总计**：必买核心 6 件（①–⑤，3 家店）= **¥167.43（约 ¥167）** ｜ 加 ⑥ 备用麦 = **¥174.26（约 ¥174）** ｜ 全套累计开发联调耗时仅 **约 4.5–7 小时**（分 3 批轻松完成，立省 **¥545+**）！",
+        base_size=8.6,
         base_color=COLOR_GREEN,
     )
 
@@ -473,8 +496,8 @@ def build_docx() -> None:
     sec = doc.sections[0]
     sec.page_width = Cm(21.0)
     sec.page_height = Cm(29.7)
-    sec.top_margin = Cm(1.65)
-    sec.bottom_margin = Cm(1.65)
+    sec.top_margin = Cm(1.45)
+    sec.bottom_margin = Cm(1.45)
     sec.left_margin = Cm(2.2)
     sec.right_margin = Cm(2.2)
     sec.different_first_page_header_footer = True
@@ -543,11 +566,11 @@ def build_docx() -> None:
     add_section_h1(doc, "四、分批轻量联调顺序 & 答辩核心口径（彻底回击“小米拼装”质疑）")
     style.add_styled_table(
         doc,
-        ["联调批次", "硬件范围", "验证闭环目标（云端后端 47.110.151.209:8000 已 24h 在线）"],
+        ["联调批次", "硬件范围", "难度与预计耗时", "验证闭环目标（云端后端 47.110.151.209:8000 已 24h 在线）"],
         [
-            ["第 1 批<br>最稳先通", "米家智能插座 3（¥52.9）", "用台灯/电水壶测出实时功率 → 跑通「早间未烧水异常 → 问老人（起晚了撤警 / 没回应升级 / 离线报设备故障）→ 飞书实时推送」。"],
-            ["第 2 批<br>硬件解耦", "ESP32-C3 + 雷达 + 门磁 + SOS 键（~¥39）", "插杜邦线一键烧录现成固件 → 验证跨品牌异构硬件直连云端、Tier-0 高危 5ms 直达与传感器假在线自检。"],
-            ["第 3 批<br>语音升华", "源地开源小智 S3 DIY 套件（¥75）", "照 B 站 23 分钟视频免焊拼装出声 → 对接百家安 MCP / 语音交互，同时保留网页端「小安」语音作为双保险兜底。"],
+            ["第 1 批<br>最稳先通", "米家智能插座 3（¥52.9）", "★☆☆☆☆<br>约 1–1.5h", "用台灯/电水壶测出实时功率 → 跑通「早间未烧水异常 → 问老人（起晚了撤警 / 没回应升级 / 离线报设备故障）→ 飞书实时推送」。"],
+            ["第 2 批<br>硬件解耦", "ESP32-C3 + 雷达 + 门磁 + SOS 键（~¥39）", "★★☆☆☆<br>约 1.5–2.5h", "插杜邦线一键烧录现成固件 → 验证跨品牌异构硬件直连云端、Tier-0 高危 5ms 直达与传感器假在线自检。"],
+            ["第 3 批<br>语音升华", "源地开源小智 S3 DIY 套件（¥75）", "★★★☆☆<br>约 2–3h", "照 B 站 23 分钟视频免焊拼装出声 → 对接百家安 MCP / 语音交互，同时保留网页端「小安」语音作为双保险兜底。"],
         ],
     )
     add_bullet(doc, "**答辩口径 1（硬件解耦、拒绝绑死小米）**：我们同时跑通「存量 Wi-Fi 插座（Home Assistant）」与「自制 39 元无网关 ESP32-C3 传感盒 + 75 元开源小智 S3 语音盒」两条异构路径，证明普通老百姓家里哪怕是旧杂牌家电也能百元级接入，绝非小米全家桶拼装。")
@@ -570,21 +593,22 @@ def build_md() -> None:
         "",
         "## 一、确定版最终采购清单（3 家店一次性买齐）",
         "",
-        "| 编号 | 器件名称 | 拍选 SKU 与核心说明 | 数量 | 实测价 | 店铺与淘宝链接 |",
-        "|---|---|---|---|---:|---|",
+        "| 编号 | 器件名称 | 拍选 SKU 与核心说明 | 开发难度 / 耗时 | 数量 | 实测价 | 店铺与淘宝链接 |",
+        "|---|---|---|---|---|---:|---|",
     ]
     for it in BUY_ITEMS:
         link_md = "<br>".join(f"[{lbl}]({url})" for lbl, url in it["links"])
         price_flat = it["price"].replace("\n", " ")
         qty_flat = it["qty"].replace("\n", " ")
         lines.append(
-            f"| {it['id']}（{it['tag']}） | **{it['name']}** | {it['purpose']}；{it['sku']} | {qty_flat} | **{price_flat}** | {it['shop']}<br>{link_md} |"
+            f"| {it['id']}（{it['tag'].replace(chr(10), '·')}） | **{it['name']}** | {it['purpose']}；{it['sku']} | {it['diff']}<br>{it['time']} | {qty_flat} | **{price_flat}** | {it['shop']}<br>{link_md} |"
         )
     lines.extend(
         [
             "",
             "- **必买核心 6 件（①–⑤）合计**：**¥167.43（约 ¥167）**",
             "- **保险版（加 ⑥ 备用 INMP441 麦克风）合计**：**¥174.26（约 ¥174）**",
+            "- **全套硬件累计开发联调耗时**：**约 4.5–7 小时**（第 1 批插座 1–1.5h + 第 2 批 C3 传感盒 1.5–2.5h + 第 3 批 DIY 小智 2–3h，全程免焊）",
             "",
             "---",
             "",
