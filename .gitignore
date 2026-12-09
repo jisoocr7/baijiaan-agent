@@ -15,6 +15,7 @@ build/
 .env
 .env.local
 .env.*.local
+hardware/xiaomi_plug_bridge/config.json
 *.key
 *.pem
 
