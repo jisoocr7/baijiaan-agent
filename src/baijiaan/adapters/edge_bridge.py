@@ -100,8 +100,10 @@ async def poll_home_assistant(
                         state_val = str(r.json().get("state", "0"))
                         if state_val != last_states.get(plug_entity):
                             last_states[plug_entity] = state_val
+                            raw_lower = state_val.strip().lower()
+                            is_offline = raw_lower in ("unavailable", "unknown", "none", "")
                             try:
-                                power_w = float(state_val)
+                                power_w = 0.0 if is_offline else float(raw_lower)
                             except ValueError:
                                 power_w = 0.0
                             out = await post_event(
@@ -114,7 +116,8 @@ async def poll_home_assistant(
                                     "payload": {
                                         "device_id": "kettle_plug_01",
                                         "power_w": power_w,
-                                        "state": "on" if power_w >= 50 else "off",
+                                        "state": "offline" if is_offline else ("on" if power_w >= 5 else "off"),
+                                        "online": not is_offline,
                                         "is_real_hardware": True,
                                     },
                                 },

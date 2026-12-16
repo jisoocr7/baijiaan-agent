@@ -187,11 +187,26 @@ class BaiJiaAnEventHub:
 
         if event.type == "power":
             dev = devices["kettle_plug_01"]
-            power_w = float(payload.get("power_w", 0.0))
-            dev.online = True
+            raw_state = str(payload.get("state", "")).strip().lower()
+            is_offline = (payload.get("online") is False) or raw_state in ("offline", "unavailable", "unknown")
             dev.last_seen = now
             dev.is_real_hardware = is_real or dev.is_real_hardware
-            dev.last_value = f"{power_w:.1f}W（{'通电烧水中' if power_w >= 50 else '待机'}）"
+            if is_offline:
+                dev.online = False
+                dev.self_check_ok = False
+                dev.self_check_note = "⚠️ 智能插座离线或功率信号不可用（device_fault），请检查供电或 Wi-Fi，不误报老人异常"
+                dev.last_value = "离线 / 信号不可用"
+                return dev
+            power_w = float(payload.get("power_w", 0.0))
+            dev.online = True
+            dev.self_check_ok = True
+            dev.self_check_note = "心跳与功率采样正常"
+            if power_w >= 50:
+                dev.last_value = f"{power_w:.1f}W（通电烧水中）"
+            elif power_w >= 5 or raw_state == "on":
+                dev.last_value = f"{power_w:.1f}W（低功率通电中）"
+            else:
+                dev.last_value = f"{power_w:.1f}W（待机）"
             return dev
 
         if event.type == "door_open":
@@ -322,9 +337,12 @@ class BaiJiaAnEventHub:
                 )
 
             power_w = float(event.payload.get("power_w", 0.0)) if event.type == "power" else 0.0
+            raw_state = str(event.payload.get("state", "")).strip().lower() if event.type == "power" else ""
             detail = f"收到设备事件 {event.source}/{event.type}（{dev.last_value if dev else ''}），规则判定正常，已更新基线（0 token）。"
-            # If kettle turned on or door opened while a morning anomaly alert was pending, auto-clear!
-            if (event.type == "power" and power_w >= 50) or (event.type == "door_open" and event.payload.get("is_open")):
+            # If kettle/lamp (>= 5W or state=='on') turned on or door opened while a morning anomaly alert was pending, auto-clear!
+            if (event.type == "power" and (power_w >= 5.0 or raw_state == "on")) or (
+                event.type == "door_open" and event.payload.get("is_open")
+            ):
                 existing = self._alerts.get(event.user_id)
                 if existing and existing.category == "morning_anomaly" and not existing.resolved:
                     existing.resolved = True

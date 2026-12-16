@@ -105,7 +105,7 @@ systemctl is-active baijiaan
     health_url = f"http://{args.host}:8000/health"
     for attempt in range(1, 7):
         try:
-            r = httpx.get(health_url, timeout=8.0)
+            r = httpx.get(health_url, trust_env=False, timeout=8.0)
             if r.is_success:
                 print("DEPLOY_OK ->", r.json())
                 return
