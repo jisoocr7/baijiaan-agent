@@ -1,6 +1,7 @@
 # 百家安 · ESP32-C3 一板三用传感器节点（免网关零焊接指南）
 
-> 适用对象：**谢政茹（硬件端）**。若采用推荐的**零焊接省钱组合（¥204，不买小米多模网关 2）**，用你手头的母对母杜邦线把优信电子买来的 3 个模块插到这一块 ESP32-C3 上，刷入本目录的 `baijiaan_esp32_c3.ino`，就能**直连 Wi-Fi 实时上报到杭州阿里云云端后端（`http://47.110.151.209:8000/api/v1/events`）**！
+> 适用对象：**谢政茹（硬件端）**。用母对母杜邦线把优信电子的 3 个模块（`HLK-LD2410C` 雷达 + 有线门磁 + 红色大按键）插到已焊排针的 `ESP32-C3` 上，刷入本包 `baijiaan_esp32_c3/baijiaan_esp32_c3.ino`，就能**直连 Wi-Fi 实时上报到杭州阿里云公网后端（`http://47.110.151.209:8000/api/v1/events`）**，完全无需小米网关！
+> ⚠️ **引脚提醒**：请严格以本包内固件实际定义为准——**门磁接 GPIO4、红色大按键接 GPIO5、雷达 TX 接 GPIO6 / RX 接 GPIO7**。
 
 ---
 
@@ -37,6 +38,13 @@
 1. 打开 **Arduino IDE**（官网 `arduino.cc` 免费下载），在「文件 → 首选项 → 附加开发板管理器网址」填入乐鑫官方地址：
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 2. 在左侧「开发板管理器」搜索 **`esp32`** 并安装 `esp32 by Espressif Systems`；
-3. 顶部开发板选择 **`ESP32C3 Dev Module`**，工具栏勾选 **`USB CDC On Boot: Enabled`**（方便在串口监视器看到中文日志），端口选插上 Type-C 后出现的 `COMx`；
-4. 打开本目录的 `baijiaan_esp32_c3.ino`，只改开头两行 **`WIFI_SSID`** 和 **`WIFI_PASS`** 为你家 2.4GHz Wi-Fi 名称和密码（云端地址 `http://47.110.151.209:8000/api/v1/events` 已预先填好！）；
-5. 点击左上角 **上传（→）**，打开右上角「串口监视器（波特率 115200）」——看到 `[WiFi] 已连接` 和 `[HTTP 200]` 即大功告成！
+3. 顶部开发板选择 **`ESP32C3 Dev Module`**，工具栏勾选 **`USB CDC On Boot: Enabled`**（方便在串口监视器看到中文日志），端口选插上 Type-C 后出现的串口（**Mac 电脑选 `/dev/cu.usbmodem*` 或 `/dev/cu.wchusbserial*`**，Windows 选 `COMx`）；
+4. 打开 `baijiaan_esp32_c3/baijiaan_esp32_c3.ino`，只改开头两行 **`WIFI_SSID`** 和 **`WIFI_PASS`** 为 2.4GHz Wi-Fi 名称和密码（云端地址 `http://47.110.151.209:8000/api/v1/events` 已预先填好！）；
+5. 点击左上角 **上传（→）**，打开右上角「串口监视器（波特率 115200）」——看到 `[WiFi] 已连接` 和 `[HTTP 200]` 即联调成功！
+
+## 三、联调验收方法（刷完 30 秒验真机）
+
+1. 打开浏览器访问 `http://47.110.151.209:8000/api/v1/dashboard/elder_001`：
+   - 分开/合上有线门磁：`front_door_01` 会立刻变成 `已打开` / `已关闭` 且 `is_real_hardware: true`；
+   - 在雷达前挥手/静坐：`bedroom_radar_01` 会上报真实存在状态与能量值且 `is_real_hardware: true`；
+   - 按一下红色大按键（或板载 `BOOT` 键）：**0 token 毫秒级触发紧急告警**，3 人飞书群立刻弹出红色紧急卡片！

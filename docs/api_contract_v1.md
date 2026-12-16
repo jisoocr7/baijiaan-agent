@@ -42,7 +42,7 @@
 **约定的标准 `source` / `type` 枚举：**
 | 场景 | `source` | `type` | 关键 `payload` 字段 |
 |---|---|---|---|
-| 智能插座用电 | `ha.smart_plug` | `power` | `power_w`, `state` (`on`/`off`), `device_name` |
+| 智能插座用电 | `ha.smart_plug` | `power` | `power_w`, `state` (`on`/`off`/`offline`), `online` (`true`/`false`), `device_name`（`>=5W` 识别为通电活动并自动撤警；`online:false` / `state:"offline"` 识别为 `device_fault` 离线维保，不误报老人异常） |
 | 门窗传感器 | `ha.door_sensor` | `door_open` | `is_open` (`true`/`false`), `location` (`大门`/`卫生间`) |
 | 毫米波存在感应 | `ha.mmwave_radar` | `presence` | `occupied` (`true`/`false`), `still_minutes`, `energy`（用于定期自检） |
 | 语音终端应答/求助 | `xiaozhi.voice` | `voice_reply` / `voice_sos` | `text`（老人说的话）, `speaker_id` |
