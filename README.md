@@ -5,8 +5,9 @@
 
 ## 一、github项目仓库地址
 
-- **GitHub 仓库**：`https://github.com/jisoocr7/baijiaan-agent`（待终审上传前统一推送并切换为 Public）
+- **GitHub 仓库**：https://github.com/jisoocr7/baijiaan-agent（已推送至私有仓同步维护，12 月 27 日终审提交前统一切换为 Public）
 - **openJiuwen Agentic Hub 已公开上架 Skill**：https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0
+- **openJiuwen Agentic Hub 远程连接器 (`remote-mcp` v1.0.1)**：https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1（在线端点：`http://47.110.151.209:8000/mcp`）
 - **公网 7×24 实测后端（阿里云杭州 ECS）**：`http://47.110.151.209:8000`（接口文档：`http://47.110.151.209:8000/docs`，健康检查：`http://47.110.151.209:8000/health`）
 
 ## 二、项目简介
@@ -36,37 +37,46 @@
 
 ## 四、提交包结构
 
+按大赛官方《DEMO开发说明》要求，**华为云平台上传的提交压缩包（`DEMO-百事可安队-百家安.zip`）不包含源代码**，仅含 7 项评审交付件；完整项目源码托管于上方个人 GitHub 仓库：
+
+**1. 华为云复赛提交包结构（`DEMO-百事可安队-百家安.zip`）**
+
+```text
+DEMO-百事可安队-百家安/
+├── README.md                          # GitHub 仓库地址、在线体验入口、项目简介与运行说明
+├── docs/
+│   ├── architecture.md                # 系统架构设计（模块划分、数据流与技术选型）
+│   ├── technical_solution.md          # 核心技术方案（openJiuwen 集成、三层路由、评测指标）
+│   └── deployment.md                  # 部署说明（本地运行、阿里云 ECS 与真机接入）
+├── ecosystem/
+│   └── ecosystem_report.md            # openJiuwen 生态使用与贡献报告
+├── presentation/
+│   └── defense.pptx                   # 决赛答辩 PPT（10–25 页）
+└── demo/
+    └── demo_video.mp4                 # 演示视频（MP4、≥1080P、≤5 分钟、≤500MB、含解说/字幕）
+```
+
+**2. 个人 GitHub 源码仓库结构（`baijiaan-agent/`）**
+
 ```text
 baijiaan-agent/
-├── README.md                          # 本说明文档（项目简介、运行说明与使用指南）
-├── LICENSE                            # Apache-2.0 开源许可证
-├── pyproject.toml / uv.lock           # Python 3.12 + uv 依赖锁定（含 openjiuwen==0.1.21）
-├── .env.example                       # 环境变量配置模板（脱敏，不含任何密钥）
-├── docs/
-│   ├── architecture.md                # 系统架构说明（模块划分、数据流与技术选型）
-│   ├── technical_solution.md          # 技术实现方案（openJiuwen 集成、三层路由、评测指标）
-│   ├── deployment.md                  # 部署运维文档（本地运行、阿里云 ECS 与真机接入）
-│   └── api_contract_v1.md             # 前后端/硬件统一 REST API 契约（12 个接口）
-├── ecosystem/
-│   └── ecosystem_report.md            # openJiuwen 生态使用与贡献报告（已上架 Skill + 3 个官方 Issue）
-├── ecosystem_assets/                  # 可复用开源资产源码（通过 skillhub 官方双校验）
-│   ├── confirm-then-escalate-skill/   # 已正式上架 Agentic Hub 的先确认后升级守护 Skill
-│   └── home-assistant-iot-connector/  # 物理世界 IoT 标准 MCP 连接器
+├── README.md / LICENSE                # 总览说明与 Apache-2.0 开源许可证
+├── pyproject.toml / uv.lock           # Python 3.12 + uv 锁定依赖（openjiuwen==0.1.21）
+├── .env.example                       # 脱敏环境变量模板（不含任何密钥）
+├── docs/                              # architecture.md / technical_solution.md / deployment.md / api_contract_v1.md
+├── ecosystem/                         # ecosystem_report.md
+├── ecosystem_assets/                  # 面向 Agentic Hub 的 Skill 与 remote-mcp 连接器源码
 ├── src/baijiaan/
 │   ├── schemas/                       # Pydantic 强类型事件、告警、Trace 与授权模型
 │   ├── hub/                           # 三层路由中枢、Liveness 活性自检、场景触发与指标统计
 │   ├── agents/                        # openJiuwen Workflow、ReActAgent 与 PromptInjectionGuard
 │   ├── adapters/                      # Home Assistant / 边缘桥接 / 飞书卡片通知适配器
-│   ├── memory/                        # SQLite 个人作息基线记忆与同意策略持久化
-│   └── api/                           # FastAPI 后端服务（REST + OpenAPI）
-├── hardware/                          # 真机固件与跨城桥接测试包
-│   ├── xiaomi_plug_bridge/            # 零依赖米家智能插座 3 → HA → 云端桥接脚本
-│   └── esp32_c3_sensor_hub/           # ESP32-C3 传感器盒固件（LD2410C + 门磁 + SOS）
+│   ├── memory/                        # SQLite 个人作息基线记忆与脱敏/授权持久化
+│   └── api/                           # FastAPI 后端服务（REST + WebSocket + Streamable HTTP /mcp）
+├── hardware/                          # 米家插座 3 桥接测试包 & ESP32-C3 传感器盒固件
 ├── frontend/                          # 前端统一 API 客户端封装（baijiaanApi.js）
 ├── scripts/                           # 环境校验、端到端冒烟测试、公网验收与一键部署脚本
-├── tests/                             # 自动化单元测试与回归测试（含插座离线/低功率回归用例）
-├── presentation/                      # 答辩 PPT（defense.pptx，制作中）
-└── demo/                              # 3 分钟系统演示视频（demo_video.mp4，硬件全量联调后录制）
+└── tests/                             # 自动化回归测试（插座 Liveness + Streamable HTTP /mcp）
 ```
 
 ## 五、材料清单与状态
@@ -174,4 +184,16 @@ curl -X POST http://47.110.151.209:8000/api/v1/scenarios/morning_anomaly_no_repl
 curl http://47.110.151.209:8000/api/v1/metrics
 ```
 
-**第三方开源依赖与许可声明**：本项目核心代码采用 **Apache-2.0** 协议开源。Home Assistant、小智（`xiaozhi-esp32`）等外部开源项目均作为独立部署组件通过标准协议（REST / MCP / Webhook）解耦接入，未直接合入本仓库源码，确保核心多智能体与事件中枢逻辑完全原创。
+**原创性声明与第三方开源组件清单**：  
+本项目核心架构、三层事件路由中枢、设备 Liveness 活性自检、`openJiuwen` 多智能体编排与分级守护工作流、记忆脱敏存储、Streamable HTTP `/mcp` 连接器服务端、ESP32-C3 固件及桥接脚本均由参赛团队自主原创开发，采用 **Apache-2.0** 协议开源。以下列出本项目依赖或外部对接的通用开源组件（均未直接复制合入本仓业务源码）：
+
+| 组件名称 | 版本 | 来源仓库 | 开源协议 | 在本项目中的具体用途 |
+|---|---|---|---|---|
+| **openJiuwen (`openjiuwen`)** | `0.1.21` | https://github.com/openJiuwen-ai/agent-core | Apache-2.0 | 核心多智能体与确定性工作流底座（官方指定框架） |
+| **FastAPI** | `0.165.1` | https://github.com/fastapi/fastapi | MIT | 后端 REST / WebSocket / `/mcp` 异步 Web 服务框架 |
+| **Uvicorn** | `0.55.0` | https://github.com/encode/uvicorn | BSD-3-Clause | ASGI 应用服务器 |
+| **Pydantic** | `2.14.4` | https://github.com/pydantic/pydantic | MIT | 强类型事件、告警与接口 Schema 校验 |
+| **HTTPX** | `0.29.0` | https://github.com/encode/httpx | BSD-3-Clause | 飞书 Webhook 卡片推送与 Home Assistant 异步调用 |
+| **python-dotenv** | `1.2.4` | https://github.com/theskumar/python-dotenv | BSD-3-Clause | 本地 `.env` 环境变量加载 |
+| **Home Assistant / Xiaomi Home** | 外部独立部署 | https://github.com/home-assistant/core | Apache-2.0 | 边缘侧米家插座 3 功率/离线遥测采集，仅通过标准 REST API 对接（未合入本仓源码） |
+| **xiaozhi-esp32** | 外部独立硬件端 | https://github.com/78/xiaozhi-esp32 | MIT | 开源 ESP32-S3 实体语音端固件，通过标准通信协议解耦对接（未合入本仓源码） |
