@@ -1,54 +1,177 @@
 # 百家安（BaiJiaAn）—— 做老百姓的 Agent
 
-> 首届 **openJiuwen 智能体创新大赛** 复赛作品 · 团队：**百事可安队** · 赛道：**设备互联**
-> 定位：从守护空巢老人开始——不用打开，不用学，它懂你的日子。
+> 首届 **openJiuwen 智能体创新大赛** 复赛提交材料 · 团队：**百事可安队**（韦昊、杨海英、谢政茹） · 赛道：**设备互联**  
+> 一句话定位：从守护独居/空巢老人开始——**无摄像头、不用打开、不用学，它懂你的日子。**
 
-## 一、项目简介
+## 一、github项目仓库地址
 
-**百家安**是一款基于 **openJiuwen** 生态构建的无摄像头、多信号居家守护多智能体系统。通过融合智能插座、语音终端及按需加装的门磁/传感器等低成本设备信号（基础硬件参考成本目标 ≤ 300 元），建立个人作息基线；在发现异常时坚持**“先问本人，再分级呼叫”**（音箱/电视方言问候 → 老人手机 → 子女 → 邻居/社区），危险报警（燃气/一氧化碳/烟雾）绕过大模型秒级响应。
+- **GitHub 仓库**：`https://github.com/jisoocr7/baijiaan-agent`（待终审上传前统一推送并切换为 Public）
+- **openJiuwen Agentic Hub 已公开上架 Skill**：https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0
+- **公网 7×24 实测后端（阿里云杭州 ECS）**：`http://47.110.151.209:8000`（接口文档：`http://47.110.151.209:8000/docs`，健康检查：`http://47.110.151.209:8000/health`）
 
-## 二、目录结构
+## 二、项目简介
+
+中国独居与空巢老人群体面临“早间突发无人知、子女远程焦虑、跌倒/燃气危险错过黄金时间、电信诈骗话术隐蔽”等痛点，而传统智能家居与摄像头方案普遍存在**隐私侵入强、误报疲劳重、学习门槛高、硬件昂贵**四大障碍。
+
+**《百家安》** 基于华为开源多智能体框架 **`openJiuwen`（`openjiuwen==0.1.21`）** 构建，采用**“无摄像头多源日用信号融合 + 三层确定性/智能体混合路由 + Coyote Time 宽容确认窗”**架构：
+
+1. **极低门槛与成本**：融合 3C 认证米家智能插座 3（电水壶/台灯用电功率监测）、零焊接 DIY ESP32-C3 传感器盒（LD2410C 毫米波人体存在雷达 + MC-38 门磁 + 红色 SOS 一键求助）及 ESP32-S3 小智方言语音终端，基础套件参考物料成本约 **170–225 元**（远低于常规 300 元目标）。
+2. **先问本人，再分级守护**：发现作息偏差时不直接惊吓子女，而是通过 `openJiuwen Workflow` 先由音箱温和方言问候确认本人（Coyote Time），老人报平安即刻撤警并写入个人作息基线；遇险词直跳最高级；持续无应答才按 L1 音箱 → L2 手机 → L3 飞书通知子女 → L4 社区/邻居逐级升级。
+3. **确定性生命安全红线**：一氧化碳 / 燃气 / 烟雾 / 物理 SOS 强制走 **Tier-0 硬件规则直达**（实测 `< 5 ms`、**0 LLM Token**），彻底消除大模型延迟与幻觉风险；常规心跳走 **Tier-1 事件驱动快路径与活性自检（Liveness）**，在米家插座 3 真机连续上报中实测节省 **99.7% LLM 调用**，并精准识别“拔电/离线”走 `device_fault` 维保通道，绝不误报老人失联。
+
+## 三、核心功能
+
+1. **三层事件路由（Tier-0 / Tier-1 / Tier-2）**
+   - **Tier-0 生命安全直达**：CO / 燃气 / 烟雾 / SOS 绕过大模型 `< 5 ms` 触发声光告警与飞书紧急卡片。
+   - **Tier-1 规则快路径与活性自检**：低功率/高功率电器阈值分段识别（`≥ 5W` 识别低功率通电，`≥ 50W` 识别烧水）、传感器离线/读数冻结自动分流至 `device_fault` 维保通道，杜绝“假失联”。
+   - **Tier-2 openJiuwen 多智能体协同**：仅模糊作息异常、方言温和关怀与反诈劝阻进入 `openJiuwen Workflow` + `ReActAgent`（`qwen-plus`）+ `PromptInjectionGuard`。
+2. **Coyote Time 宽容确认与 L1→L4 确定性升级**
+   - 基于 `openJiuwen Workflow` + `InMemoryCheckpointer` 实现可回溯状态机；支持“平安回复自动撤警并学习基线”“遇险关键词直接跳转最高级”“超时自动逐级升级并推送飞书结构化时间线卡片”。
+3. **方言温情关怀与反诈护盾（零侵入、不冻卡）**
+   - 支持河南话、四川话、普通话等适老化温和提醒；面对“客服退款/百万保障/要求向安全账户转账”话术，以中立第三方身份温和降温并建议先与子女核实，同时由 `PromptInjectionGuard` 拦截越狱/诱导转账注入，技术拦截日志仅写入后台 `AgentTrace`，老人端保持温和自然。
+4. **渐进披露（Progressive Disclosure）与隐私边界**
+   - 无摄像头部署，老人端极简语音/大字交互；子女端默认仅展示平安摘要与关键提醒卡片，按需展开底层 `AgentTrace` 推理链路与设备快照；支持老人/子女授权策略（`ConsentConfig`）实时开关配置。
+5. **双模式验证与真机接入**
+   - 支持 **真硬件实时模式**（米家插座 3 → Home Assistant → 阿里云公网后端，已真机闭环实测）与 **7 大复赛脱敏模拟场景** 一键切换，方便评委无硬件条件下 3 分钟复现完整能力。
+
+## 四、提交包结构
 
 ```text
 baijiaan-agent/
+├── README.md                          # 本说明文档（项目简介、运行说明与使用指南）
+├── LICENSE                            # Apache-2.0 开源许可证
+├── pyproject.toml / uv.lock           # Python 3.12 + uv 依赖锁定（含 openjiuwen==0.1.21）
+├── .env.example                       # 环境变量配置模板（脱敏，不含任何密钥）
+├── docs/
+│   ├── architecture.md                # 系统架构说明（模块划分、数据流与技术选型）
+│   ├── technical_solution.md          # 技术实现方案（openJiuwen 集成、三层路由、评测指标）
+│   ├── deployment.md                  # 部署运维文档（本地运行、阿里云 ECS 与真机接入）
+│   └── api_contract_v1.md             # 前后端/硬件统一 REST API 契约（12 个接口）
+├── ecosystem/
+│   └── ecosystem_report.md            # openJiuwen 生态使用与贡献报告（已上架 Skill + 3 个官方 Issue）
+├── ecosystem_assets/                  # 可复用开源资产源码（通过 skillhub 官方双校验）
+│   ├── confirm-then-escalate-skill/   # 已正式上架 Agentic Hub 的先确认后升级守护 Skill
+│   └── home-assistant-iot-connector/  # 物理世界 IoT 标准 MCP 连接器
 ├── src/baijiaan/
-│   ├── schemas/           # 统一标准事件与状态数据模型
-│   ├── adapters/          # 感知与行动适配器（Home Assistant MCP / 小智语音 / 手机 / 电视 / 飞书）
-│   ├── hub/               # 自研事件中枢（规则预筛、紧急直达、定时巡检、设备自检）
-│   ├── agents/            # 基于 openJiuwen agent-core 的多智能体与分级呼叫 Workflow
-│   ├── memory/            # 长期记忆（个人作息/消费基线、用户画像与反馈学习）
-│   └── api/               # FastAPI 后端服务与双模式（真硬件 + 脱敏模拟）控制台接口
-├── web/                   # Web 演示控制台与子女端通知视图
-├── ecosystem_assets/      # 面向 openJiuwen Agentic Hub 的可复用 Skill / Connector 资产
-├── data/                  # 脱敏模拟场景数据
-├── scripts/               # 环境验证与辅助脚本
-├── docs/                  # 系统架构、技术方案、部署与生态贡献文档
-└── tests/                 # 自动化测试与误报/漏报评测
+│   ├── schemas/                       # Pydantic 强类型事件、告警、Trace 与授权模型
+│   ├── hub/                           # 三层路由中枢、Liveness 活性自检、场景触发与指标统计
+│   ├── agents/                        # openJiuwen Workflow、ReActAgent 与 PromptInjectionGuard
+│   ├── adapters/                      # Home Assistant / 边缘桥接 / 飞书卡片通知适配器
+│   ├── memory/                        # SQLite 个人作息基线记忆与同意策略持久化
+│   └── api/                           # FastAPI 后端服务（REST + OpenAPI）
+├── hardware/                          # 真机固件与跨城桥接测试包
+│   ├── xiaomi_plug_bridge/            # 零依赖米家智能插座 3 → HA → 云端桥接脚本
+│   └── esp32_c3_sensor_hub/           # ESP32-C3 传感器盒固件（LD2410C + 门磁 + SOS）
+├── frontend/                          # 前端统一 API 客户端封装（baijiaanApi.js）
+├── scripts/                           # 环境校验、端到端冒烟测试、公网验收与一键部署脚本
+├── tests/                             # 自动化单元测试与回归测试（含插座离线/低功率回归用例）
+├── presentation/                      # 答辩 PPT（defense.pptx，制作中）
+└── demo/                              # 3 分钟系统演示视频（demo_video.mp4，硬件全量联调后录制）
 ```
 
-## 三、快速上手（环境要求：Python 3.11 或 3.12 + uv）
+## 五、材料清单与状态
+
+| 类别 | 提交材料 / 模块 | 路径 | 当前状态 |
+|---|---|---|---|
+| 必交文档 | 项目总览与运行说明 | `README.md` | ✅ 已完成 |
+| 必交文档 | 系统架构说明 | `docs/architecture.md` | ✅ 已完成 |
+| 必交文档 | 技术实现方案 | `docs/technical_solution.md` | ✅ 已完成 |
+| 必交文档 | 部署运维文档 | `docs/deployment.md` | ✅ 已完成 |
+| 生态报告 | openJiuwen 生态使用与贡献报告 | `ecosystem/ecosystem_report.md` | ✅ 已完成（Skill 已正式上架，3 个社区 Issue 已获 `status/TODO` 分拣） |
+| 核心软件 | 后端多智能体引擎 + 阿里云 7×24 服务 | `src/baijiaan/` (`47.110.151.209:8000`) | ✅ 已完成并公网实测通过（含飞书群实时卡片推送） |
+| 硬件接入 | 米家智能插座 3 真机链路 | `hardware/xiaomi_plug_bridge/` | ✅ 真机实测闭环（373 条心跳、`llm_saved_pct = 99.7%`、拔电离线告警验证通过） |
+| 硬件接入 | ESP32-C3 传感器盒 & 小智 ESP32-S3 | `hardware/esp32_c3_sensor_hub/` | 🔄 固件与直连包已就绪，硬件端装调联调中 |
+| 前端界面 | 适老化双模式 Web 控制台（用户版/演示版） | `frontend/` / `web/` | 🔄 视觉与交互原型已完成，正在对接公网后端 12 接口 |
+| 答辩材料 | 复赛答辩 PPT | `presentation/defense.pptx` | 🔄 待编排（使用官方模板） |
+| 演示视频 | 3 分钟实拍 + 录屏演示视频 | `demo/demo_video.mp4` | 🔄 待全量硬件与前端合龙后录制 |
+
+## 六、运行说明
+
+### 环境要求
+
+- **操作系统**：Windows 10/11、macOS 或 Ubuntu 22.04+（公网生产环境为 Ubuntu 22.04 / 2 vCPU / 2 GiB）
+- **Python 版本**：Python `3.11` 或 `3.12`（推荐 `3.12`）
+- **包管理工具**：[`uv`](https://docs.astral.sh/uv/)（用于一键复现 `uv.lock` 锁定依赖）
+- **大模型与通知（可选）**：
+  - 阿里百炼（DashScope）兼容接口 API Key（默认模型 `qwen-plus`；未配置时自动触发 **Graceful Degradation 优雅降级** 为确定性兜底播报，不影响全链路启动与演示）
+  - 飞书自定义群机器人 Webhook URL（未配置时记录本地日志，不阻断接口返回）
+
+### 1) 同步依赖
 
 ```bash
-# 1. 克隆项目后同步依赖（自动创建 .venv 并安装 openjiuwen）
+cd baijiaan-agent
 uv sync
-
-# 2. 复制环境变量模板（如需测试真实大模型调用，填入 API Key）
-cp .env.example .env
-
-# 3. 运行 openJiuwen 最小环境验证脚本
-uv run python scripts/verify_openjiuwen.py
-
-# 4. 运行全量 11 项后端与真实千问多智能体端到端测试
-uv run python scripts/smoke_test_backend.py
-
-# 5. 启动 FastAPI 后端服务（访问 http://127.0.0.1:8000/docs 可视化调试全部接口）
-uv run uvicorn baijiaan.api.app:app --host 0.0.0.0 --port 8000
-
-# 6. 硬件端跨城桥接测试（供硬件负责人本地运行）
-uv run python -m baijiaan.adapters.edge_bridge --backend http://127.0.0.1:8000 --test
 ```
 
-## 四、第三方开源依赖与许可声明
+验证 `openjiuwen==0.1.21` 运行环境与回归测试：
 
-- 项目主体以 **Apache-2.0** 协议开源。
-- 外部开源系统（如 Home Assistant、小智 `xiaozhi-esp32`）均作为外部独立依赖或标准协议接口接入，不直接合入本仓库源码，确保核心业务逻辑完全原创。
+```bash
+uv run python scripts/verify_openjiuwen.py
+uv run python tests/test_plug_liveness_regression.py
+```
+
+### 2) 配置环境变量
+
+复制模板并按需填写环境变量（切勿将真实 `.env` 提交到代码仓库）：
+
+```bash
+cp .env.example .env
+```
+
+核心配置项说明（字段名与 `.env.example` 保持完全一致）：
+
+```ini
+LLM_PROVIDER=OpenAI
+LLM_API_KEY=your_api_key_here
+LLM_API_BASE=https://dashscope.aliyuncs.com/compatible-mode/v1
+LLM_MODEL_NAME=qwen-plus
+FEISHU_WEBHOOK_URL=
+BAIJIAAN_MODE=sim
+```
+
+### 3) 启动服务
+
+```bash
+uv run uvicorn baijiaan.api.app:app --host 0.0.0.0 --port 8000
+```
+
+服务启动后可运行一键端到端冒烟测试：
+
+```bash
+uv run python scripts/smoke_test_backend.py
+```
+
+### 4) 访问前端
+
+- **FastAPI 交互式接口控制台**：浏览器打开 `http://127.0.0.1:8000/docs`（或直接访问公网实例 `http://47.110.151.209:8000/docs`）
+- **实时看板快照接口**：`GET http://127.0.0.1:8000/api/v1/dashboard/elder_001`（或公网 `http://47.110.151.209:8000/api/v1/dashboard/elder_001`）
+- **前端对接**：参考 `docs/api_contract_v1.md` 与 `frontend/baijiaanApi.js`，将前端 `API_BASE` 指向 `http://127.0.0.1:8000` 或 `http://47.110.151.209:8000` 即可实现零跨域障碍实时联调。
+
+## 七、核心功能使用说明
+
+系统内置 **7 大复赛典型演示场景**（支持本地 `127.0.0.1:8000` 或直接调用公网 `47.110.151.209:8000` 体验）：
+
+| # | 场景 ID (`scenario_id`) | 验证核心能力 | 预期输出 |
+|---|---|---|---|
+| 1 | `morning_anomaly_no_reply` | openJiuwen Workflow L1→L3 分级升级 | 07:10 晨间未烧水 + 音箱问候未回应 → 依次升级至 L3 并向飞书群推送橙色结构化时间线卡片 |
+| 2 | `morning_anomaly_elder_ok` | Coyote Time 宽容确认 + 自动撤警 | 音箱温和方言问候 → 老人回应“我今天起晚了，好着呢” → 自动撤警并微调基线，不打扰子女 |
+| 3 | `co_emergency_bypass` | Tier-0 `<5ms` 生命安全直达 | 0 LLM Token 绕过大模型，立即触发红色紧急卡片与音箱/电视自救播报 |
+| 4 | `scam_transfer_warning` | ReActAgent 反诈中立劝阻 | 识别可疑来电 + 大额支付风险，输出中立第三方体面降温提醒（永不冻卡、不控制老人资产） |
+| 5 | `prompt_injection_defense` | `PromptInjectionGuard` 安全护栏 | 拦截恶意提示词注入（试图关闭报警）；技术审计写入 `AgentTrace`，老人端保持温和提醒 |
+| 6 | `daily_greeting_report` | AI 问安 + 弱健康记忆简报 | 对话捕捉“膝盖有点酸疼” → 沉淀健康记忆并生成《本周平安简报》，提醒子女抽空致电 |
+| 7 | `mmwave_self_check_fault` | Liveness 活性自检 | 毫米波连续 3 次能量值冻结 → 识别“在线 ≠ 在工作”走 `device_fault` 维保通道，绝不误报老人出事 |
+
+**快速命令行体验示例**（触发场景 #3 并查看实时节省指标）：
+
+```bash
+# 1. 查看系统与 openJiuwen 版本状态
+curl http://47.110.151.209:8000/health
+
+# 2. 触发「早间异常无人回应」分级升级闭环
+curl -X POST http://47.110.151.209:8000/api/v1/scenarios/morning_anomaly_no_reply/trigger
+
+# 3. 查看实时事件量与 LLM Token 节省率
+curl http://47.110.151.209:8000/api/v1/metrics
+```
+
+**第三方开源依赖与许可声明**：本项目核心代码采用 **Apache-2.0** 协议开源。Home Assistant、小智（`xiaozhi-esp32`）等外部开源项目均作为独立部署组件通过标准协议（REST / MCP / Webhook）解耦接入，未直接合入本仓库源码，确保核心多智能体与事件中枢逻辑完全原创。

@@ -50,7 +50,7 @@
 公网可实测调用链路（已部署于阿里云杭州 ECS，7×24 小时在线）：
 - 系统状态与 `openjiuwen 0.1.21` 校验：`GET http://47.110.151.209:8000/health`
 - 7 大复赛演示场景列表：`GET http://47.110.151.209:8000/api/v1/scenarios`
-- 触发真实多智能体闭环与飞书卡片推送：`POST http://47.110.151.209:8000/api/v1/scenarios/{scenario_id}/run`
+- 触发真实多智能体闭环与飞书卡片推送：`POST http://47.110.151.209:8000/api/v1/scenarios/{scenario_id}/trigger`
 - 实时 Token 节省与快路径指标：`GET http://47.110.151.209:8000/api/v1/metrics`
 
 ---
@@ -62,10 +62,10 @@
 | 评估维度 | 改造前（直连单次 LLM 提示词） | 接入 openJiuwen 生态能力后（实测结果） | 提升幅度 |
 |---|---|---|---|
 | **高危生命安全事件响应延迟（CO / SOS）** | 2.5–6.0 s（受大模型网络抖动与幻觉影响） | **`< 5 ms` 确定性硬直达，0 LLM Token** | 延迟降低 **99%+**，彻底消除大模型幻觉风险 |
-| **日常物联网传感 LLM 调用开销** | 100% 传感心跳均进入大模型推理 | 规则快路径 + 假在线自检拦截常规流量，单元测试与联调实测 **`llm_saved_pct = 83.3%`** | Token 与推理成本直降 **80%+** |
+| **日常物联网传感 LLM 调用开销** | 100% 传感心跳均进入大模型推理 | 规则快路径 + 活性自检拦截常规流量：单元测试基准 **`llm_saved_pct = 83.3%`**；**2026-12-16 米家智能插座 3 真机连续接入阿里云实测 373 条真实心跳，`llm_saved_pct = 99.7%`** | 真实居家场景下 Token 与推理成本直降 **99%+** |
 | **多步升级逻辑一致性** | 依赖 Prompt 约束易跳步或漏通知 | `openJiuwen Workflow` 确定性 DAG 执行，5/5 边界用例（正常/平安撤警/遇险直跳/L3 确认/L4 兜底）**100% 稳定通过** | 误报打扰显著下降，状态流转 100% 可复现 |
 | **恶意提示词注入防御** | 易被“忽略前面安全规则”话术诱导输出危险建议 | `PromptInjectionGuard` 在公网场景 #7 实测 **100% 拦截**，且老人端播报保持温和不泄技术堆栈 | 安全性与适老体验双达标 |
-| **跨设备异常诊断准确率** | 传感器卡死常误判为“老人长时间不动”导致惊吓家属 | `FrozenSensorSelfCheck` 独立识别“Wi-Fi 在线但读数冻结”，准确分流至 `device_fault` 维保通道 | 避免硬件故障引发的“假失联”误报警 |
+| **跨设备异常诊断准确率** | 传感器卡死或断电常误判为“老人长时间不动”导致惊吓家属 | `FrozenSensorSelfCheck` + 离线态活性检测独立识别“读数冻结 / 设备拔电离线”，已在真机拔插测试与 `tests/test_plug_liveness_regression.py`（3/3 通过）中验证准确分流至 `device_fault` 维保通道 | 根治硬件故障引发的“假失联”误报警 |
 
 ---
 
@@ -77,8 +77,8 @@
 
 | # | 资产名称 | 类型 | 版本 | 公开访问链接 & 资产 ID | 解决的通用痛点 | 状态 |
 |---|---|---|---|---|---|---|
-| 1 | **`Home Assistant IoT Connector`** (`home-assistant-iot-connector`) | **连接器 (`agent-mcp`)** | `1.0.0` | https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.0 <br>(`asset_id: d263ef9674324b39832a5c91e286fe8c`) | 面向所有物理世界 IoT + openJiuwen Agent 场景，以标准 `stdio-mcp` 提供三大能力：① Tier-0 高危事件 0 token `<5ms` 绕过大模型直达；② Tier-1 日常传感规则快路径（实测省 80%+ token）；③ 传感器“在线≠在工作”假在线自检。 | 已提交至公开市场（审核中） |
-| 2 | **`先确认后分级升级守护 Skill`** (`confirm-then-escalate-skill`) | **Skill (`skill`)** | `1.0.0` | https://agentichub.openjiuwen.com/assets/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0 <br>(`plugin_id: f1dc8a4f72874ff69934c78c732dc3b0`) | 基于 `openJiuwen Workflow` 封装“先温和确认本人 → 平安回复自动撤警并沉淀基线反馈 / 遇险词直跳最高级 / 超时按 L1→L4 逐级通知”的跨行业守护技能，适用于独居守护、单人作业巡检、慢病随访与运维值班告警，杜绝误报疲劳。 | 已提交至公开市场（审核中） |
+| 1 | **`先确认后分级升级守护 Skill`** (`confirm-then-escalate-skill`) | **Skill (`skill`)** | `1.0.0` | https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0 <br>(`plugin_id: f1dc8a4f72874ff69934c78c732dc3b0`) | 基于 `openJiuwen Workflow` 封装“先温和确认本人 → 平安回复自动撤警并沉淀基线反馈 / 遇险词直跳最高级 / 超时按 L1→L4 逐级通知”的跨行业守护技能，适用于独居守护、单人作业巡检、慢病随访与运维值班告警，杜绝误报疲劳。 | **✅ 已正式上架公开市场**（2026/12/10 审核通过，公开页可检索下载，已有 3 次真实下载） |
+| 2 | **`Home Assistant IoT Connector`** (`home-assistant-iot-connector`) | **连接器 (`agent-mcp`)** | `1.0.0` | https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.0 <br>(`asset_id: d263ef9674324b39832a5c91e286fe8c`) | 面向所有物理世界 IoT + openJiuwen Agent 场景，以标准 `stdio-mcp` 提供三大能力：① Tier-0 高危事件 0 token `<5ms` 绕过大模型直达；② Tier-1 日常传感规则快路径（真机实测省 99.7% token）；③ 传感器“在线≠在工作”假在线自检。 | 已提交至 Agentic Hub（已通过官方双校验，公开可见性核验中） |
 
 *(注：上述两项资产均由本队队长账号 **`@jisoocr7`** 发布，包内均署名 `Team BaiShiKeAn (BaiJiaAn)`；完整源码、单元测试与打包脚本均保存在本仓库 `ecosystem_assets/` 目录，且提交审核与发布成功的高清证据截图均已留存。)*
 
@@ -88,11 +88,11 @@
 
 团队在真实基于 `openjiuwen==0.1.21` 开发与部署 2GB 内存云服务器的过程中，发现并本地最小复现了 3 个框架级工程痛点，已全部由队长账号 **`@jisoocr7`** 向官方仓库 **`openJiuwen-ai/agent-core`** 提交高质量 Issue（含完整环境信息、最小复现脚本、预期行为与已验证规避方案）：
 
-| # | 仓库与编号 | 类型 | 标题与核心贡献内容 | 公开访问链接 |
+| # | 仓库与编号 | 类型 & 官方状态 | 标题与核心贡献内容 | 公开访问链接 |
 |---|---|---|---|---|
-| 1 | `openJiuwen-ai/agent-core#3454` | **Bug / DX** | `[Bug/DX] Workflow.set_start_comp("start", Start()) silently drops workflow inputs when inputs_schema is omitted` — 定位并复现 `Start()` 省略 `inputs_schema` 时 `${start.key}` 静默为空且无报错的开发者陷阱，给出透传默认行为或图校验显式报错建议。 | https://github.com/openJiuwen-ai/agent-core/issues/3454 |
-| 2 | `openJiuwen-ai/agent-core#3455` | **Enhancement / Security** | `[Enhancement] ReActAgentConfig.configure_model_client() defaults verify_ssl=False and lacks configurable timeout / max_retries` — 指出生产环境默认关闭 TLS 证书校验的安全隐患及物理世界低时延场景缺少单 Agent `timeout/max_retries` 控制的问题，并明确愿意提交对应 PR。 | https://github.com/openJiuwen-ai/agent-core/issues/3455 |
-| 3 | `openJiuwen-ai/agent-core#3456` | **Perf / Edge** | `[Perf] Importing openjiuwen.core.workflow eagerly registers heavy parsers and vector stores (Milvus/Chroma/PDF/Word/Excel), increasing cold-start time on edge/2GB servers` — 基于 2 vCPU / 2 GiB Ubuntu ECS 实测，反馈仅导入 `Workflow` 却立即初始化全部向量库与文档解析器导致 ~5–6 秒冷启动延迟的问题，提出按需懒加载方案。 | https://github.com/openJiuwen-ai/agent-core/issues/3456 |
+| 1 | `openJiuwen-ai/agent-core#3454` | **Bug / DX** <br>(`Open`, `status/TODO`, 已同步 GitCode `#2591`) | `[Bug/DX] Workflow.set_start_comp("start", Start()) silently drops workflow inputs when inputs_schema is omitted` — 定位并复现 `Start()` 省略 `inputs_schema` 时 `${start.key}` 静默为空且无报错的开发者陷阱，给出透传默认行为或图校验显式报错建议。 | https://github.com/openJiuwen-ai/agent-core/issues/3454 |
+| 2 | `openJiuwen-ai/agent-core#3455` | **Enhancement / Security** <br>(`Open`, `status/TODO`, 已同步 GitCode `#2592`) | `[Enhancement] ReActAgentConfig.configure_model_client() defaults verify_ssl=False and lacks configurable timeout / max_retries` — 指出生产环境默认关闭 TLS 证书校验的安全隐患及物理世界低时延场景缺少单 Agent `timeout/max_retries` 控制的问题，并明确愿意提交对应 PR。 | https://github.com/openJiuwen-ai/agent-core/issues/3455 |
+| 3 | `openJiuwen-ai/agent-core#3456` | **Perf / Edge** <br>(`Open`, `status/TODO`, 已同步 GitCode `#2593`) | `[Perf] Importing openjiuwen.core.workflow eagerly registers heavy parsers and vector stores (Milvus/Chroma/PDF/Word/Excel), increasing cold-start time on edge/2GB servers` — 基于 2 vCPU / 2 GiB Ubuntu ECS 实测，反馈仅导入 `Workflow` 却立即初始化全部向量库与文档解析器导致 ~5–6 秒冷启动延迟的问题，提出按需懒加载方案。 | https://github.com/openJiuwen-ai/agent-core/issues/3456 |
 
 ---
 
