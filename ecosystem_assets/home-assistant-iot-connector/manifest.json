@@ -1,20 +1,44 @@
 {
+  "version": "1.0.1",
   "package_type": "mcp",
   "id": "home-assistant-iot-connector",
-  "name": "home-assistant-iot-connector",
-  "display_name": "Home Assistant IoT Connector",
-  "version": "1.0.0",
-  "description": "面向 openJiuwen 的 Home Assistant / ESP32 通用物联网接入连接器，内置高危事件 0 token 毫秒级绕过大模型直达、日常传感规则快路径（实测省 80%+ token）与传感器“在线≠在工作”假在线自检。",
-  "icon": "assets/icon.png",
+  "name": "Home Assistant IoT Connector",
+  "display_name": {
+    "zh": "Home Assistant IoT Connector",
+    "en": "Home Assistant IoT Connector"
+  },
+  "description": "面向 openJiuwen 的免安装远程物联网 MCP 连接器（Streamable HTTP remote-mcp，一键即用），内置高危事件 <5ms 0 Token 绕过大模型直达、日常传感规则快路径与设备离线/冻结活性自检。",
+  "display_description": {
+    "zh": "面向 openJiuwen 的 Home Assistant / ESP32 免安装远程物联网 MCP 连接器（基于在线 Streamable HTTP remote-mcp，无需配置本地 Python 环境或依赖，一键即用）。提供三大确定性工具：route_iot_event（Tier-0 高危 0 Token 毫秒直达 / Tier-1 规则快路径与离线自检 / Tier-2 模糊异常移交 Agent）、check_sensor_health（检测传感器“在线≠在工作”读数冻结）与 get_iot_routing_metrics（实时省 Token 统计）。",
+    "en": "Zero-install remote Streamable HTTP MCP connector for Home Assistant & ESP32 sensors on openJiuwen. Ready to use in one click with no local Python dependencies: route_iot_event (Tier-0 <5ms 0-token safety bypass, Tier-1 fast-path & offline check, Tier-2 Agent handoff), check_sensor_health (frozen-reading Liveness check), and get_iot_routing_metrics (LLM token savings)."
+  },
   "integration": {
-    "type": "stdio-mcp",
+    "type": "remote-mcp",
     "file": "mcp.json"
   },
-  "credentials": {
-    "type": "token",
-    "file": "token-schema.json"
-  },
+  "icon": "icon.png",
+  "skills": [
+    {
+      "dir": "skills/iot-connector-guide",
+      "mode": "all"
+    }
+  ],
+  "category": "效率工具",
   "license": "Apache-2.0",
   "author": "Team BaiShiKeAn (BaiJiaAn)",
-  "tags": ["connector", "iot", "home-assistant", "esp32", "edge-ai"]
+  "tags": ["connector", "iot", "home-assistant", "esp32", "remote-mcp"],
+  "examples": {
+    "zh": [
+      "把一条厨房一氧化碳报警事件路由给 IoT 连接器，验证是否 0 Token 绕过大模型直达",
+      "把一条 1520W 智能插座烧水心跳交给 IoT 连接器做日常规则快路径分流",
+      "检查客厅毫米波雷达连续 3 次上报能量值 42 是否发生了读数冻结故障",
+      "查询当前物联网连接器的路由统计与大模型 Token 节省比例"
+    ],
+    "en": [
+      "Route a kitchen CO alarm event and verify zero-token LLM bypass",
+      "Filter a routine 1520W smart plug power heartbeat through the Tier-1 fast path",
+      "Check if a living-room mmWave radar reporting 42 three times in a row is frozen",
+      "Fetch cumulative IoT routing counts and LLM token savings percentage"
+    ]
+  }
 }

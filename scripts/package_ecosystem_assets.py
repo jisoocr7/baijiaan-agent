@@ -110,11 +110,16 @@ def package_wrapped_asset(
     description: str,
     tags: list[str],
     author: str = "Team BaiShiKeAn (BaiJiaAn)",
+    exclude_dirs: set[str] | None = None,
+    exclude_files: set[str] | None = None,
+    include_inner_root_icon: bool = False,
 ) -> pathlib.Path:
     name = asset_dir.name
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     outer = f"{name}-{version}"
     zip_path = DIST_DIR / f"{outer}.zip"
+    skip_dirs = exclude_dirs or set()
+    skip_files = exclude_files or set()
 
     plugin_yaml = _render_plugin_yaml(
         name=name,
@@ -131,10 +136,20 @@ def package_wrapped_asset(
         zf.writestr(f"{outer}/plugin.yaml", plugin_yaml.encode("utf-8"))
         if icon_src.is_file():
             zf.write(icon_src, arcname=f"{outer}/icon.png")
+            if include_inner_root_icon:
+                zf.write(icon_src, arcname=f"{outer}/{name}/icon.png")
         for p in sorted(asset_dir.rglob("*")):
-            if p.is_file() and "__pycache__" not in p.parts and p.suffix not in {".pyc", ".pyo"}:
-                rel = p.relative_to(asset_dir).as_posix()
-                zf.write(p, arcname=f"{outer}/{name}/{rel}")
+            if not p.is_file():
+                continue
+            rel_parts = p.relative_to(asset_dir).parts
+            if "__pycache__" in rel_parts or p.suffix in {".pyc", ".pyo"}:
+                continue
+            if any(part in skip_dirs for part in rel_parts[:-1]):
+                continue
+            if p.name in skip_files:
+                continue
+            rel = p.relative_to(asset_dir).as_posix()
+            zf.write(p, arcname=f"{outer}/{name}/{rel}")
 
     sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     (DIST_DIR / f"{outer}.zip.sha256").write_text(f"{sha}  {zip_path.name}\n", encoding="utf-8")
@@ -149,6 +164,7 @@ def main() -> None:
         (
             "confirm-then-escalate-skill",
             "skill",
+            "1.0.0",
             "先确认后分级升级守护 Skill",
             "基于 openJiuwen Workflow 的“先温和确认本人、再分级超时升级”跨行业通用守护技能（支持遇险词直跳最高级、平安回复自动沉淀基线反馈，杜绝误报打扰）。",
             ["workflow", "escalation", "human-in-the-loop", "safety"],
@@ -156,30 +172,41 @@ def main() -> None:
             (109, 74, 255),
             "L1→L4",
             "ESCALATE SKILL",
+            set(),
+            set(),
+            False,
         ),
         (
             "home-assistant-iot-connector",
             "agent-mcp",
+            "1.0.1",
             "Home Assistant IoT Connector",
-            "面向 openJiuwen 的 Home Assistant / ESP32 通用物联网接入连接器，内置高危事件 0 token 毫秒级绕过大模型直达、日常传感规则快路径（实测省 80%+ token）与传感器“在线≠在工作”假在线自检。",
-            ["connector", "iot", "home-assistant", "esp32", "edge-ai"],
+            "面向 openJiuwen 的免安装远程物联网 MCP 连接器（Streamable HTTP remote-mcp，一键即用），内置高危事件 <5ms 0 Token 绕过大模型直达、日常传感规则快路径与设备离线/冻结活性自检。",
+            ["connector", "iot", "home-assistant", "esp32", "remote-mcp"],
             (14, 154, 106),
             (37, 99, 235),
             "IoT",
             "HA CONNECTOR",
+            # Exclude local Python source scripts/tests so the marketplace zip is pure zero-dependency remote-mcp
+            {"scripts", "tests", "assets"},
+            {"token-schema.json"},
+            True,
         ),
     ]
-    for name, rt, disp, desc, tags, c1, c2, sym, sub in specs:
+    for name, rt, ver, disp, desc, tags, c1, c2, sym, sub, ex_dirs, ex_files, inner_icon in specs:
         adir = ASSETS_ROOT / name
         (adir / "LICENSE").write_text(APACHE_2_HEADER, encoding="utf-8")
         make_icon(adir / "assets" / "icon.png", c1, c2, sym, sub)
         package_wrapped_asset(
             adir,
             runtime_type=rt,
-            version="1.0.0",
+            version=ver,
             display_name=disp,
             description=desc,
             tags=tags,
+            exclude_dirs=ex_dirs,
+            exclude_files=ex_files,
+            include_inner_root_icon=inner_icon,
         )
 
 

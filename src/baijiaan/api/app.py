@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from baijiaan.adapters.feishu import FeishuNotifier
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
+from baijiaan.api.mcp_endpoint import create_mcp_router
 from baijiaan.api.rate_limit import PublicQuotaGuard
 from baijiaan.config import Settings, get_settings
 from baijiaan.hub.event_hub import BaiJiaAnEventHub
@@ -79,7 +80,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Mcp-Session-Id"],
     )
+
+    # Mount standards-compliant Streamable HTTP MCP endpoint (/mcp) for Agentic Hub remote-mcp connector
+    app.include_router(create_mcp_router())
 
     def _verify_token(token: Optional[str]) -> None:
         if cfg.api_token and token != cfg.api_token:
@@ -120,6 +125,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "dashboard": "/api/v1/dashboard/elder_001",
                 "weekly_report": "/api/v1/weekly-report/elder_001",
                 "metrics": "/api/v1/metrics",
+                "mcp_connector": "/mcp",
             },
         }
 

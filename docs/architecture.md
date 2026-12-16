@@ -167,6 +167,7 @@ sequenceDiagram
 | **双向人工闭环** | `POST /api/v1/alerts/{alert_id}/elder-reply`、`POST /api/v1/alerts/{alert_id}/child-action` | 老人回复撤警/遇险升级、子女回拨确认/请求邻居协助 |
 | **记忆与授权治理** | `GET /api/v1/weekly-report/{user_id}`、`GET/DELETE /api/v1/memory/{user_id}`、`PATCH /api/v1/consent/{user_id}` | 周报拉取、记忆查看与一键遗忘、分模块守护开关 |
 | **可观测与复演** | `GET /health`、`GET /api/v1/metrics`、`POST /api/v1/demo/reset` | openJiuwen 版本校验、省 Token 统计与演示一键复位 |
+| **开放生态 MCP** | `POST/GET /mcp`（`src/baijiaan/api/mcp_endpoint.py`） | 标准 Streamable HTTP MCP 远程连接器端点，对外提供 `route_iot_event` / `check_sensor_health` / `get_iot_routing_metrics` 一键调用 |
 
 ---
 

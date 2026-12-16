@@ -52,6 +52,7 @@
 - 7 大复赛演示场景列表：`GET http://47.110.151.209:8000/api/v1/scenarios`
 - 触发真实多智能体闭环与飞书卡片推送：`POST http://47.110.151.209:8000/api/v1/scenarios/{scenario_id}/trigger`
 - 实时 Token 节省与快路径指标：`GET http://47.110.151.209:8000/api/v1/metrics`
+- 在线免安装远程 MCP 连接器入口（Streamable HTTP JSON-RPC 2.0）：`POST http://47.110.151.209:8000/mcp`（状态发现：`GET http://47.110.151.209:8000/mcp`）
 
 ---
 
@@ -78,7 +79,7 @@
 | # | 资产名称 | 类型 | 版本 | 公开访问链接 & 资产 ID | 解决的通用痛点 | 状态 |
 |---|---|---|---|---|---|---|
 | 1 | **`先确认后分级升级守护 Skill`** (`confirm-then-escalate-skill`) | **Skill (`skill`)** | `1.0.0` | https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0 <br>(`plugin_id: f1dc8a4f72874ff69934c78c732dc3b0`) | 基于 `openJiuwen Workflow` 封装“先温和确认本人 → 平安回复自动撤警并沉淀基线反馈 / 遇险词直跳最高级 / 超时按 L1→L4 逐级通知”的跨行业守护技能，适用于独居守护、单人作业巡检、慢病随访与运维值班告警，杜绝误报疲劳。 | **✅ 已正式上架公开市场**（2026/12/10 审核通过，公开页可检索下载，已有 3 次真实下载） |
-| 2 | **`Home Assistant IoT Connector`** (`home-assistant-iot-connector`) | **连接器 (`agent-mcp`)** | `1.0.0` | https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.0 <br>(`asset_id: d263ef9674324b39832a5c91e286fe8c`) | 面向所有物理世界 IoT + openJiuwen Agent 场景，以标准 `stdio-mcp` 提供三大能力：① Tier-0 高危事件 0 token `<5ms` 绕过大模型直达；② Tier-1 日常传感规则快路径（真机实测省 99.7% token）；③ 传感器“在线≠在工作”假在线自检。 | 已提交至 Agentic Hub（已通过官方双校验，公开可见性核验中） |
+| 2 | **`Home Assistant IoT Connector`** (`home-assistant-iot-connector`) | **连接器 (`agent-mcp` / `remote-mcp`)** | `1.0.1` | https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1 <br>(`asset_id: d263ef9674324b39832a5c91e286fe8c`) | 面向所有物理世界 IoT + openJiuwen Agent 场景，以**免安装在线 Streamable HTTP 远程 MCP**（直连 `http://47.110.151.209:8000/mcp`，零 Python 源码与本地依赖，一键即用）提供三大能力：① Tier-0 高危事件 `<5ms` 0 Token 绕过大模型直达；② Tier-1 日常传感规则快路径（真机实测省 99.7% Token）；③ 传感器离线与读数冻结双活性自检。 | **已升级 `v1.0.1`（`remote-mcp` 免安装版）提交审核**（通过官方 CLI + 服务端双校验，在线 `/mcp` 端点已公网实测通过） |
 
 *(注：上述两项资产均由本队队长账号 **`@jisoocr7`** 发布，包内均署名 `Team BaiShiKeAn (BaiJiaAn)`；完整源码、单元测试与打包脚本均保存在本仓库 `ecosystem_assets/` 目录，且提交审核与发布成功的高清证据截图均已留存。)*
 
@@ -98,31 +99,29 @@
 
 ### 2.3 使用说明与调用示例
 
-#### 示例 A：本地运行与验证 `home-assistant-iot-connector`（连接器 · MCP）
+#### 示例 A：一键接入与验证 `home-assistant-iot-connector`（`v1.0.1` 远程 `remote-mcp` 连接器）
 
-```bash
-# 1. 运行内置 CLI 演示（展示 Tier-0 紧急直达、Tier-1 规则快路径与假在线自检、Tier-2 Agent 移交）
-uv run python ecosystem_assets/home-assistant-iot-connector/scripts/demo_cli.py
-
-# 2. 运行 5 项自动化单元测试（实测 llm_saved_pct = 83.3%）
-uv run python ecosystem_assets/home-assistant-iot-connector/tests/test_iot_connector.py
-```
-
-在任意支持 MCP 的 openJiuwen Agent 中通过 `mcp.json` 接入：
+在任意支持 Streamable HTTP MCP 的 openJiuwen Agent / Studio 中，零本地依赖直接通过 `mcp.json` 一键接入：
 
 ```json
 {
   "mcpServers": {
     "home-assistant-iot-connector": {
-      "command": "python",
-      "args": ["scripts/mcp_server.py"],
-      "env": {
-        "HA_BASE_URL": "http://127.0.0.1:8123",
-        "HA_ACCESS_TOKEN": "${HA_ACCESS_TOKEN}"
-      }
+      "url": "http://47.110.151.209:8000/mcp"
     }
   }
 }
+```
+
+也可直接运行公网连通性与本地自动化测试验证：
+
+```bash
+# 1. 验证 Streamable HTTP /mcp 端点握手、工具列表与三层路由（自动化测试）
+uv run python tests/test_mcp_endpoint.py
+
+# 2. 运行本地独立路由演示与 5 项单元测试
+uv run python ecosystem_assets/home-assistant-iot-connector/scripts/demo_cli.py
+uv run python ecosystem_assets/home-assistant-iot-connector/tests/test_iot_connector.py
 ```
 
 #### 示例 B：调用 `confirm-then-escalate-skill`（基于 `openJiuwen Workflow`）
