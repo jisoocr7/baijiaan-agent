@@ -1,6 +1,7 @@
 """Feishu group bot interactive card adapter for child-side notifications."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
@@ -11,10 +12,11 @@ from baijiaan.schemas.models import ActiveAlert
 _STATUS_LABELS: dict[str, str] = {
     "WAITING_ELDER_REPLY": "等待老人语音/电视回应",
     "WAITING_CHILD_CONFIRM": "等待子女回拨确认",
-    "EMERGENCY_NOTIFIED_ALL": "高危紧急 · 已全员通知",
+    "EMERGENCY_TRIGGERED": "高危紧急 · 请立即核实",
+    "NEIGHBOR_VISIT_REQUESTED": "已请求邻居协助（模拟）",
     "CHILD_NOTIFIED_ADVISORY": "风险摘要已同步子女知情",
     "GUARDRAIL_BLOCKED_ADVISORY": "安全护栏已拦截 · 已通知子女知情",
-    "ESCALATED_TO_COMMUNITY": "已升级通知邻居/社区上门",
+    "ESCALATED_TO_COMMUNITY": "社区协助阶段（模拟）",
     "ESCALATED_AFTER_DISTRESS_REPLY": "老人疑似不适 · 已紧急升级",
     "RESOLVED_BY_ELDER": "老人本人已确认安全",
     "CONFIRMED_SAFE_BY_CHILD": "子女已回拨确认安全",
@@ -23,11 +25,17 @@ _STATUS_LABELS: dict[str, str] = {
 }
 
 
+def is_verification_user(user_id: str) -> bool:
+    """Reserved synthetic accounts never deliver to any external chat."""
+    return re.fullmatch(r"verify_[a-f0-9]{32}", user_id) is not None
+
+
 class FeishuNotifier:
     """Sends BaiJiaAn safety reminder cards to a Feishu group webhook."""
 
     def __init__(self, webhook_url: str = "") -> None:
         self.webhook_url = webhook_url.strip()
+        self.suppressed = 0
 
     def build_card_payload(self, alert: ActiveAlert, voice_prompt: str = "") -> dict[str, Any]:
         header_template = "red" if alert.level >= 4 else "orange"
@@ -54,7 +62,7 @@ class FeishuNotifier:
             elements.append(
                 {
                     "tag": "note",
-                    "elements": [{"tag": "plain_text", "content": f"音箱/电视已播报：{voice_prompt}"}],
+                    "elements": [{"tag": "plain_text", "content": f"提示内容：{voice_prompt}"}],
                 }
             )
         return {
@@ -70,6 +78,9 @@ class FeishuNotifier:
 
     async def notify(self, alert: ActiveAlert, voice_prompt: str = "") -> dict[str, Any]:
         payload = self.build_card_payload(alert, voice_prompt)
+        if is_verification_user(alert.user_id):
+            self.suppressed += 1
+            return {"sent": False, "reason": "isolated_verification", "card": payload}
         if not self.webhook_url:
             return {"sent": False, "reason": "FEISHU_WEBHOOK_URL 未配置（已保留卡片预览）", "card": payload}
         try:

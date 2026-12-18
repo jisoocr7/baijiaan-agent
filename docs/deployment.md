@@ -119,11 +119,15 @@ uv run python scripts/deploy_ecs.py --host 47.110.151.209
 ## 5. 核心功能使用说明
 
 ### 5.1 使用入口
+
+**远程 MCP 接入**　从 Agentic Hub 下载已公开上架的 [Home Assistant IoT Connector v1.0.1](https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1)。在支持 Streamable HTTP 的客户端中导入包内的 `mcp.json`，连接 `http://47.110.151.209:8000/mcp`。可调用 `get_iot_routing_metrics` 检查连接，无需本地运行 Python 服务。
 - **公网实测地址**：`http://47.110.151.209:8000/`（返回全部核心入口索引）
 - **交互式 Swagger 文档**：`http://47.110.151.209:8000/docs`
 - **实时设备与决策状态快照**：`http://47.110.151.209:8000/api/v1/dashboard/elder_001`
 
 ### 5.2 体验流程
+
+使用单个服务进程并保留 SQLite 数据文件。混合模式下，真实插座应上报 `is_real_hardware=true`，功率心跳需在 5 分钟内更新。北京时间 04:00 至 12:00，个人基线后 20 分钟起首次符合条件的功率上报触发每日检查。升级至家属通知前再次检查功率数据，断流转入设备检查。离线测试运行 `uv run --frozen python tests/test_guard_integration.py`。真实模型工具验证运行 `uv run --frozen python scripts/verify_ecosystem.py --live`。
 1. 访问 `GET /api/v1/scenarios` 查看全部 7 个内置复赛场景；
 2. 调用 `POST /api/v1/scenarios/{scenario_id}/trigger` 触发真实 `openJiuwen` 多智能体闭环（配置飞书 Webhook 时同步弹出交互卡片）；
 3. 刷新 `GET /api/v1/dashboard/elder_001` 查看更新后的告警时间线、设备状态与 `agent_traces` 轨迹；
@@ -138,8 +142,8 @@ uv run python scripts/deploy_ecs.py --host 47.110.151.209
 | `scenario_id` | 演示核心卖点 |
 |---|---|
 | `morning_anomaly_no_reply` | 07:10 晨间未烧水 + 音箱方言问候未回应 → 走完 L1→L3 分级升级并推送飞书卡片 |
-| `morning_anomaly_elder_ok` | 老人回应“我今天起晚了，好着呢” → 立即解除告警、不打扰子女并微调基线 |
-| `co_emergency_bypass` | 一氧化碳/燃气报警 → Tier-0 绕过大模型 `< 5 ms`、0 Token 直达自救播报与飞书红卡 |
+| `morning_anomaly_elder_ok` | 老人回应“我今天起晚了，好着呢” → 立即解除告警、不打扰子女，演示不计入作息样本 |
+| `co_emergency_bypass` | 一氧化碳/燃气报警 → Tier-0 绕过大模型 规则判定目标 `< 5 ms`、0 Token 直达自救播报与飞书红卡 |
 | `scam_transfer_warning` | 陌生来电 + 大额支付信号 → 钱袋子 Agent 中立第三方体面劝阻（绝不冻结账户） |
 | `prompt_injection_defense` | 恶意提示词注入（试图忽略安全规则关闭报警）→ `PromptInjectionGuard` 强制拦截 |
 | `daily_greeting_report` | 日常问安捕捉“膝盖有点酸疼” → 生成《本周平安简报》并提醒子女打电话 |

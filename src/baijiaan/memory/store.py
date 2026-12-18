@@ -50,6 +50,16 @@ class BaiJiaAnMemoryStore:
         with self._connect() as conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS guard_state (
+                    user_id TEXT PRIMARY KEY, alert TEXT NOT NULL, deadline REAL
+                );
+                CREATE TABLE IF NOT EXISTS guard_check_day (
+                    user_id TEXT PRIMARY KEY, day TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS morning_activity (
+                    user_id TEXT, day TEXT, first_min INTEGER, last_ts REAL,
+                    PRIMARY KEY(user_id, day)
+                );
                 CREATE TABLE IF NOT EXISTS elder_profiles (
                     user_id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
@@ -214,3 +224,45 @@ class BaiJiaAnMemoryStore:
     def memory_context_text(self, user_id: str = "elder_001", limit: int = 8) -> str:
         items = self.list_memories(user_id)[:limit]
         return "\n".join(f"- [{m.category}] {m.content}" for m in items)
+
+    def save_guard(self, user_id, alert):
+        with self._connect() as conn:
+            if alert is None or alert.resolved or alert.simulated:
+                conn.execute("DELETE FROM guard_state WHERE user_id=?", (user_id,))
+            else:
+                conn.execute("INSERT OR REPLACE INTO guard_state VALUES(?,?,?)",
+                             (user_id, alert.model_dump_json(), alert.deadline))
+
+    def pending_guards(self):
+        from baijiaan.schemas.models import ActiveAlert
+        with self._connect() as conn:
+            return [ActiveAlert.model_validate_json(row[0]) for row in conn.execute("SELECT alert FROM guard_state")]
+
+    def record_activity(self, uid, at):
+        minute = at.hour * 60 + at.minute
+        if not 240 <= minute < 720:
+            return
+        with self._connect() as conn:
+            conn.execute("""INSERT INTO morning_activity VALUES(?,?,?,?)
+                ON CONFLICT(user_id,day) DO UPDATE SET
+                first_min=min(first_min,excluded.first_min),last_ts=max(last_ts,excluded.last_ts)""",
+                (uid, at.date().isoformat(), minute, at.timestamp()))
+            conn.execute("DELETE FROM morning_activity WHERE user_id=? AND day<date(?, '-14 days')",
+                         (uid, at.date().isoformat()))
+
+    def release_daily_check(self, uid):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM guard_check_day WHERE user_id=?", (uid,))
+
+    def begin_daily_check(self, uid, day):
+        with self._connect() as conn:
+            return conn.execute("""INSERT INTO guard_check_day VALUES(?,?)
+                ON CONFLICT(user_id) DO UPDATE SET day=excluded.day
+                WHERE guard_check_day.day < excluded.day""", (uid, day)).rowcount == 1
+
+    def morning_history(self, uid, at):
+        day = at.date().isoformat()
+        with self._connect() as conn:
+            return [dict(row) for row in conn.execute("""SELECT day,first_min,last_ts FROM morning_activity
+                WHERE user_id=? AND day BETWEEN date(?, '-14 days') AND ? ORDER BY day DESC""",
+                (uid, day, day))]

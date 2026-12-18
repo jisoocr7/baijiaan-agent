@@ -8,7 +8,7 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
     "fastapi>=0.165.1",
     "httpx>=0.29.0",
-    "openjiuwen",
+    "openjiuwen==0.1.21",
     "pydantic>=2.7.0",
     "python-dotenv>=1.0.1",
     "uvicorn>=0.55.0",
@@ -26,3 +26,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/baijiaan"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"ecosystem_assets/confirm-then-escalate-skill/scripts/escalation_engine.py" = "baijiaan/agents/skill/escalation_engine.py"

@@ -1,14 +1,23 @@
 """FastAPI backend for BaiJiaAn aligned 1:1 with docs/api_contract_v1.md."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 import openjiuwen
-from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.middleware.cors import CORSMiddleware
 
-from baijiaan.adapters.feishu import FeishuNotifier
+from baijiaan.adapters.feishu import FeishuNotifier, is_verification_user
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
+from baijiaan.agents.skill.escalation_engine import is_distress
 from baijiaan.api.mcp_endpoint import create_mcp_router
 from baijiaan.api.rate_limit import PublicQuotaGuard
 from baijiaan.config import Settings, get_settings
@@ -67,7 +76,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         on_notify_child=feishu.notify,
     )
 
+    @asynccontextmanager
+    async def lifespan(app):
+        hub.restore()
+        try:
+            yield
+        finally:
+            await hub.close()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="百家安（BaiJiaAn）智能体后端服务",
         description="基于 openJiuwen 0.1.21 生态构建的无摄像头多信号居家守护多智能体 API（支持三城分布式硬件与双模式演示）",
         version="0.1.0",
@@ -130,9 +148,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         }
 
     @app.get("/health")
-    async def health() -> dict[str, Any]:
+    async def health(user_id: str = "") -> dict[str, Any]:
         return {
             "status": "ok",
+            "verification_silent": is_verification_user(user_id),
             "service": "baijiaan-agent",
             "openjiuwen_version": openjiuwen.__version__,
             "llm_configured": cfg.has_real_llm_key,
@@ -161,8 +180,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     ) -> EventResponse:
         _verify_token(x_baijiaan_token)
         # Routine sensor heartbeats & life-safety bypasses do NOT consume LLM quota
-        uses_llm = req.type not in ("power", "door_open", "presence", "co_alarm", "gas_alarm", "smoke_alarm", "voice_sos")
-        _enforce_rate(request, uses_llm=uses_llm)
+        uses_llm = req.type not in ("power", "door_open", "presence", "co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")
+        if not (cfg.api_token and req.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")):
+            _enforce_rate(request, uses_llm=uses_llm)
         return await hub.ingest_event(req.to_standard_event())
 
     @app.post("/api/v1/scenarios/{scenario_id}/trigger")
@@ -181,7 +201,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         req: ElderReplyRequest,
         user_id: str = "elder_001",
     ) -> dict[str, Any]:
-        _enforce_rate(request, uses_llm=True)
+        if not is_distress(req.reply_text):
+            _enforce_rate(request, uses_llm=True)
         return await hub.handle_elder_reply(alert_id, req, user_id=user_id)
 
     @app.post("/api/v1/alerts/{alert_id}/child-action")
@@ -215,7 +236,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/v1/metrics")
     async def get_metrics() -> dict[str, Any]:
-        return {**hub.get_metrics(), "quota": quota_guard.snapshot()}
+        return {**hub.get_metrics(), "quota": quota_guard.snapshot(), "verification_suppressed": feishu.suppressed}
 
     @app.websocket("/ws/events/{user_id}")
     async def websocket_events(ws: WebSocket, user_id: str = "elder_001") -> None:

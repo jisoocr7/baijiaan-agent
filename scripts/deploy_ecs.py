@@ -32,6 +32,7 @@ def run(cmd: list[str], *, input_text: str | None = None) -> None:
 def build_archive(dst: pathlib.Path) -> int:
     include_files = [
         "pyproject.toml",
+        "ecosystem_assets/confirm-then-escalate-skill/scripts/escalation_engine.py",
         "uv.lock",
         "README.md",
         "docs/api_contract_v1.md",
@@ -65,6 +66,8 @@ def main() -> None:
     parser.add_argument("--sync-env", action="store_true", help="Also upload local .env securely (chmod 600)")
     args = parser.parse_args()
 
+    if args.remote_dir != "/opt/baijiaan-agent":
+        parser.error("Unexpected application directory")
     target = f"{args.user}@{args.host}"
     with tempfile.TemporaryDirectory() as td:
         archive = pathlib.Path(td) / "baijiaan-deploy.tar.gz"
@@ -72,7 +75,7 @@ def main() -> None:
         print(f"[1/4] Packaged clean archive ({size} bytes)")
 
         print(f"[2/4] Uploading archive to {target}...")
-        run(["scp", "-i", args.key, str(archive), f"{target}:/tmp/baijiaan-deploy.tar.gz"])
+        run(["scp", "-i", args.key, str(archive), f"{target}:{args.remote_dir}/baijiaan-deploy.tar.gz"])
 
         if args.sync_env:
             print("[2.5/4] Syncing .env securely (chmod 600)...")
@@ -81,8 +84,8 @@ def main() -> None:
     print("[3/4] Extracting, updating editable install, and restarting baijiaan.service...")
     remote_bash = f"""set -e
 mkdir -p {args.remote_dir}/data {args.remote_dir}/logs
-tar -xzf /tmp/baijiaan-deploy.tar.gz -C {args.remote_dir}
-rm -f /tmp/baijiaan-deploy.tar.gz
+tar -xzf {args.remote_dir}/baijiaan-deploy.tar.gz -C {args.remote_dir}
+rm -f {args.remote_dir}/baijiaan-deploy.tar.gz
 if [ -f {args.remote_dir}/.env ]; then
   sed -i 's/\\r$//' {args.remote_dir}/.env
   chmod 600 {args.remote_dir}/.env

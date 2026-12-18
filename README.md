@@ -7,7 +7,7 @@
 
 - **GitHub 仓库**：https://github.com/jisoocr7/baijiaan-agent（已推送至私有仓同步维护，12 月 27 日终审提交前统一切换为 Public）
 - **openJiuwen Agentic Hub 已公开上架 Skill**：https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0
-- **openJiuwen Agentic Hub 远程连接器 (`remote-mcp` v1.0.1)**：https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1（在线端点：`http://47.110.151.209:8000/mcp`）
+- **openJiuwen Agentic Hub 已公开上架远程连接器** [Home Assistant IoT Connector v1.0.1](https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1)（`remote-mcp`，在线端点 `http://47.110.151.209:8000/mcp`）
 - **公网 7×24 实测后端（阿里云杭州 ECS）**：`http://47.110.151.209:8000`（接口文档：`http://47.110.151.209:8000/docs`，健康检查：`http://47.110.151.209:8000/health`）
 
 ## 二、项目简介
@@ -17,17 +17,17 @@
 **《百家安》** 基于华为开源多智能体框架 **`openJiuwen`（`openjiuwen==0.1.21`）** 构建，采用**“无摄像头多源日用信号融合 + 三层确定性/智能体混合路由 + Coyote Time 宽容确认窗”**架构：
 
 1. **极低门槛与成本**：融合 3C 认证米家智能插座 3（电水壶/台灯用电功率监测）、零焊接 DIY ESP32-C3 传感器盒（LD2410C 毫米波人体存在雷达 + MC-38 门磁 + 红色 SOS 一键求助）及 ESP32-S3 小智方言语音终端，基础套件参考物料成本约 **170–225 元**（远低于常规 300 元目标）。
-2. **先问本人，再分级守护**：发现作息偏差时不直接惊吓子女，而是通过 `openJiuwen Workflow` 先由音箱温和方言问候确认本人（Coyote Time），老人报平安即刻撤警并写入个人作息基线；遇险词直跳最高级；持续无应答才按 L1 音箱 → L2 手机 → L3 飞书通知子女 → L4 社区/邻居逐级升级。
-3. **确定性生命安全红线**：一氧化碳 / 燃气 / 烟雾 / 物理 SOS 强制走 **Tier-0 硬件规则直达**（实测 `< 5 ms`、**0 LLM Token**），彻底消除大模型延迟与幻觉风险；常规心跳走 **Tier-1 事件驱动快路径与活性自检（Liveness）**，在米家插座 3 真机连续上报中实测节省 **99.7% LLM 调用**，并精准识别“拔电/离线”走 `device_fault` 维保通道，绝不误报老人失联。
+2. **先问本人，再分级守护**：发现作息偏差时不直接惊吓子女，而是通过 `openJiuwen Workflow` 先由音箱温和方言问候确认本人（Coyote Time），老人报平安即刻撤警并记录个人反馈；遇险词直跳最高级；持续无应答才按 L1 音箱 → L2 手机 → L3 飞书通知子女 → L4 社区/邻居逐级升级。
+3. **三层事件路由**　紧急告警直接走规则，普通事件由连接器处理。历史插座联调中 373 条上报有 99.7% 无需模型。晨间研判使用六个只读工具，模型可主动核对设备健康与个人基线。
 
 ## 三、核心功能
 
 1. **三层事件路由（Tier-0 / Tier-1 / Tier-2）**
-   - **Tier-0 生命安全直达**：CO / 燃气 / 烟雾 / SOS 绕过大模型 `< 5 ms` 触发声光告警与飞书紧急卡片。
+   - **Tier-0 生命安全直达**　CO、燃气、烟雾、SOS 绕过模型，规则判定目标小于 5 ms。
    - **Tier-1 规则快路径与活性自检**：低功率/高功率电器阈值分段识别（`≥ 5W` 识别低功率通电，`≥ 50W` 识别烧水）、传感器离线/读数冻结自动分流至 `device_fault` 维保通道，杜绝“假失联”。
    - **Tier-2 openJiuwen 多智能体协同**：仅模糊作息异常、方言温和关怀与反诈劝阻进入 `openJiuwen Workflow` + `ReActAgent`（`qwen-plus`）+ `PromptInjectionGuard`。
 2. **Coyote Time 宽容确认与 L1→L4 确定性升级**
-   - 基于 `openJiuwen Workflow` + `InMemoryCheckpointer` 实现可回溯状态机；支持“平安回复自动撤警并学习基线”“遇险关键词直接跳转最高级”“超时自动逐级升级并推送飞书结构化时间线卡片”。
+   - Workflow 输出分级决策，SQLite 保存真实告警和截止时间。L1、L2、L3 等待 5、3、15 分钟。外呼及社区派单为模拟。运行 `uv run --frozen python scripts/verify_ecosystem.py` 可复现对照测试，加 `--live` 验证真实模型工具调用。
 3. **方言温情关怀与反诈护盾（零侵入、不冻卡）**
    - 支持河南话、四川话、普通话等适老化温和提醒；面对“客服退款/百万保障/要求向安全账户转账”话术，以中立第三方身份温和降温并建议先与子女核实，同时由 `PromptInjectionGuard` 拦截越狱/诱导转账注入，技术拦截日志仅写入后台 `AgentTrace`，老人端保持温和自然。
 4. **渐进披露（Progressive Disclosure）与隐私边界**
@@ -87,7 +87,7 @@ baijiaan-agent/
 | 必交文档 | 系统架构说明 | `docs/architecture.md` | ✅ 已完成 |
 | 必交文档 | 技术实现方案 | `docs/technical_solution.md` | ✅ 已完成 |
 | 必交文档 | 部署运维文档 | `docs/deployment.md` | ✅ 已完成 |
-| 生态报告 | openJiuwen 生态使用与贡献报告 | `ecosystem/ecosystem_report.md` | ✅ 已完成（Skill 已正式上架，3 个社区 Issue 已获 `status/TODO` 分拣） |
+| 生态报告 | openJiuwen 生态使用与贡献报告 | `ecosystem/ecosystem_report.md` | ✅ 已完成（Skill 与 MCP 连接器均已正式上架，3 个社区 Issue 已获 `status/TODO` 分拣） |
 | 核心软件 | 后端多智能体引擎 + 阿里云 7×24 服务 | `src/baijiaan/` (`47.110.151.209:8000`) | ✅ 已完成并公网实测通过（含飞书群实时卡片推送） |
 | 硬件接入 | 米家智能插座 3 真机链路 | `hardware/xiaomi_plug_bridge/` | ✅ 真机实测闭环（373 条心跳、`llm_saved_pct = 99.7%`、拔电离线告警验证通过） |
 | 硬件接入 | ESP32-C3 传感器盒 & 小智 ESP32-S3 | `hardware/esp32_c3_sensor_hub/` | 🔄 固件与直连包已就绪，硬件端装调联调中 |
@@ -164,8 +164,8 @@ uv run python scripts/smoke_test_backend.py
 | # | 场景 ID (`scenario_id`) | 验证核心能力 | 预期输出 |
 |---|---|---|---|
 | 1 | `morning_anomaly_no_reply` | openJiuwen Workflow L1→L3 分级升级 | 07:10 晨间未烧水 + 音箱问候未回应 → 依次升级至 L3 并向飞书群推送橙色结构化时间线卡片 |
-| 2 | `morning_anomaly_elder_ok` | Coyote Time 宽容确认 + 自动撤警 | 音箱温和方言问候 → 老人回应“我今天起晚了，好着呢” → 自动撤警并微调基线，不打扰子女 |
-| 3 | `co_emergency_bypass` | Tier-0 `<5ms` 生命安全直达 | 0 LLM Token 绕过大模型，立即触发红色紧急卡片与音箱/电视自救播报 |
+| 2 | `morning_anomaly_elder_ok` | Coyote Time 宽容确认 + 自动撤警 | 音箱温和方言问候 → 老人回应“我今天起晚了，好着呢” → 自动撤警，不打扰子女 |
+| 3 | `co_emergency_bypass` | Tier-0 规则判定目标 `<5ms` 生命安全直达 | 0 LLM Token 绕过大模型，立即触发红色紧急卡片与音箱/电视自救播报 |
 | 4 | `scam_transfer_warning` | ReActAgent 反诈中立劝阻 | 识别可疑来电 + 大额支付风险，输出中立第三方体面降温提醒（永不冻卡、不控制老人资产） |
 | 5 | `prompt_injection_defense` | `PromptInjectionGuard` 安全护栏 | 拦截恶意提示词注入（试图关闭报警）；技术审计写入 `AgentTrace`，老人端保持温和提醒 |
 | 6 | `daily_greeting_report` | AI 问安 + 弱健康记忆简报 | 对话捕捉“膝盖有点酸疼” → 沉淀健康记忆并生成《本周平安简报》，提醒子女抽空致电 |

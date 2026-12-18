@@ -61,6 +61,8 @@ class ActiveAlert(BaseModel):
     timeline: list[TimelineItem] = Field(default_factory=list)
     created_at: str = Field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
     resolved: bool = False
+    deadline: float | None = None
+    simulated: bool = False
 
 
 class AgentTrace(BaseModel):
@@ -70,6 +72,8 @@ class AgentTrace(BaseModel):
     route: Optional[str] = None
     model: Optional[str] = None
     latency_ms: Optional[int] = None
+    tool_calls: list[str] = Field(default_factory=list)
+    workflow_status: str | None = None
 
 
 class ElderProfile(BaseModel):

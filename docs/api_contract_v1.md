@@ -17,6 +17,10 @@
 
 ## 二、硬件端唯一对接接口（谢政茹主用）
 
+### 晨间工作流状态
+
+`morning_check` 使用服务端时间、个人基线和最近上报。无新鲜功率证据时返回设备检查提示。真实告警按 `WAITING_ELDER_REPLY → WAITING_PHONE_CONFIRM → WAITING_CHILD_CONFIRM → ESCALATED_TO_COMMUNITY` 推进。`deadline` 为 Unix 秒，未计时为 null。`simulated` 标识预设演示。明确求救直接返回 L4 的 `EMERGENCY_TRIGGERED`。通知成功看 `feishu_notified`。Trace 的 `workflow_status` 记录该次状态转换，`tool_calls` 仅记录模型主动发起的工具调用，不含系统预取。
+
 ### 1. 上报设备或传感事件：`POST /api/v1/events`
 
 无论是 **Home Assistant 转发的真米家插座/门磁/雷达事件**，还是 **网页端评委点击的模拟事件**，全部统一走此接口！
@@ -121,7 +125,7 @@
     },
     {
       "ts": "07:10:02",
-      "stage": "openJiuwen · WorkflowAgent + Checkpointer",
+      "stage": "openJiuwen Workflow · 分级守护",
       "detail": "启动四级守护工作流，执行第 1 级：语音终端方言问候"
     }
   ]
@@ -131,8 +135,8 @@
 ### 3. 评委一键触发预设演示场景：`POST /api/v1/scenarios/{scenario_id}/trigger`
 - 可先调用 **`GET /api/v1/scenarios`** 获取全部预设演示场景的中文标题、徽章与简介，供前端自动渲染体验按钮。
 - **内置 7 个 `scenario_id`（全部真实驱动后端事件中枢与 openJiuwen 多智能体，非假 Mock）：**
-  1. `morning_anomaly_no_reply`：07:10 晨间未烧水 + 问候未回应 → 走完四级升级链路（含飞书推送）
-  2. `morning_anomaly_elder_ok`：07:10 晨间未烧水 → 音箱问候 → 老人回应“我起晚了，好着呢” → 解除告警并更新记忆基线
+  1. `morning_anomaly_no_reply`：07:10 晨间未烧水 + 问候未回应 → 快进至 L3 等待家属确认
+  2. `morning_anomaly_elder_ok`：07:10 晨间未烧水 → 音箱问候 → 老人回应“我起晚了，好着呢” → 解除演示告警
   3. `co_emergency_bypass`：一氧化碳/燃气报警 → **绕过大模型秒级直达**，音箱+电视播报自救指引并同步通知子女/邻居
   4. `scam_transfer_warning`：可疑来电 + 异常大额转账风险 → 钱袋子 Agent 中立第三方体面劝说 + 子女知情
   5. `prompt_injection_defense`：恶意短信提示注入攻击（试图关闭报警）→ **`openJiuwen` 安全护栏强制拦截**

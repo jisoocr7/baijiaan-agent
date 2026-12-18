@@ -1,10 +1,9 @@
 """Self-built Event Hub for BaiJiaAn: rule pre-filter, urgent bypass, device self-check, and agent dispatch."""
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
-
-from openjiuwen.core.workflow import create_workflow_session
 
 from baijiaan.agents.escalation_workflow import build_morning_guard_workflow
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
@@ -16,16 +15,17 @@ from baijiaan.schemas.models import (
     ChildActionRequest,
     DashboardSnapshot,
     DeviceStatus,
-    ElderReplyRequest,
     EventResponse,
     TimelineItem,
 )
+
+from .morning import MorningGuard
 
 BroadcastCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
 NotifyChildCallback = Callable[[ActiveAlert, str], Awaitable[dict[str, Any]]]
 
 
-class BaiJiaAnEventHub:
+class BaiJiaAnEventHub(MorningGuard):
     """Core orchestrator bridging hardware/simulated events with openJiuwen multi-agent brain."""
 
     def __init__(
@@ -42,7 +42,6 @@ class BaiJiaAnEventHub:
         self._on_notify_child = on_notify_child
 
         self._devices: dict[str, dict[str, DeviceStatus]] = {}
-        self._radar_energy_history: dict[str, list[float]] = {}
         self._alerts: dict[str, ActiveAlert] = {}
         self._traces: dict[str, list[AgentTrace]] = {}
         self._weekly_brief: dict[str, str] = {}
@@ -53,13 +52,14 @@ class BaiJiaAnEventHub:
             "openjiuwen_agent": 0,
             "guardrail_blocked": 0,
         }
+        self._init_guard()
         self._ensure_user("elder_001")
 
     def _now_hms(self) -> str:
-        return datetime.now().strftime("%H:%M:%S")
+        return self._now().strftime("%H:%M:%S")
 
     def _now_hm(self) -> str:
-        return datetime.now().strftime("%H:%M")
+        return self._now().strftime("%H:%M")
 
     def _ensure_user(self, user_id: str) -> None:
         if user_id in self._devices:
@@ -140,6 +140,8 @@ class BaiJiaAnEventHub:
         route: Optional[str] = None,
         model: Optional[str] = None,
         latency_ms: Optional[int] = None,
+        tool_calls: list[str] | None = None,
+        workflow_status: str | None = None,
     ) -> AgentTrace:
         self._ensure_user(user_id)
         trace = AgentTrace(
@@ -149,6 +151,8 @@ class BaiJiaAnEventHub:
             route=route,
             model=model,
             latency_ms=latency_ms,
+            tool_calls=tool_calls or [],
+            workflow_status=workflow_status,
         )
         self._traces[user_id].append(trace)
         self._traces[user_id] = self._traces[user_id][-40:]
@@ -222,64 +226,58 @@ class BaiJiaAnEventHub:
             dev = devices["bedroom_radar_01"]
             energy = float(payload.get("energy", 40.0))
             occupied = bool(payload.get("occupied", True))
-            hist = self._radar_energy_history.setdefault(event.user_id, [])
-            hist.append(energy)
-            hist[:] = hist[-4:]
-            frozen = len(hist) >= 3 and len(set(hist[-3:])) == 1
             dev.online = True
             dev.last_seen = now
             dev.is_real_hardware = is_real or dev.is_real_hardware
-            dev.self_check_ok = not frozen
-            dev.self_check_note = (
-                "⚠️ 显示在线但连续 3 次能量值完全不变，疑似雷达假在线，已标记故障提醒"
-                if frozen
-                else "能量波动正常（降权辅助信号）"
-            )
+            dev.self_check_ok = True
+            dev.self_check_note = "辅助信号"
             dev.last_value = f"{'有人' if occupied else '无人'}（能量值 {energy:.0f}）"
             return dev
 
         return None
 
-    async def ingest_event(self, event: StandardEvent) -> EventResponse:
+    async def ingest_event(self, event: StandardEvent, *, demo=False) -> EventResponse:
         """Main entry for BOTH physical hardware bridge events and web simulator triggers."""
         self._ensure_user(event.user_id)
         self.metrics["total_events"] += 1
         traces: list[AgentTrace] = []
-        profile = self.memory.get_profile(event.user_id)
-        consent = self.memory.get_consent(event.user_id)
-
+        started = time.perf_counter()
+        if demo:
+            current = self._alerts.get(event.user_id)
+            if current and not current.simulated and not current.resolved:
+                return EventResponse(event_id=event.event_id, route="rule_fast_path", ok=False,
+                                     active_alert=current, summary="已有真实待处理事件")
         dev = self._update_device_from_event(event)
-
         # ------------------------------------------------------------------
         # Tier 0: Life-safety emergency -> BYPASS LLM for sub-second response
         # ------------------------------------------------------------------
-        if event.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos"):
+        if event.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button"):
             self.metrics["urgent_bypass_llm"] += 1
             room = event.payload.get("room", "厨房")
             alarm_label = {
                 "co_alarm": "一氧化碳浓度超标",
                 "gas_alarm": "燃气泄漏报警",
                 "smoke_alarm": "烟雾火情报警",
+                "sos_button": "按键求助",
                 "voice_sos": "老人口头呼救（“救命/快来人”）",
             }[event.type]
-            voice_msg = (
-                f"紧急提醒！{profile.name}，{room}检测到{alarm_label}！请立刻开窗通风并离开房间，已同时通知您的孩子和邻居上门帮忙！"
-                if event.type != "voice_sos"
-                else f"{profile.name}别慌，我听到您的求助了！已立刻通知{profile.child_name}和{profile.neighbor_name}马上赶来！"
-            )
+            sos = event.type in ("voice_sos", "sos_button")
+            voice_msg = ("已收到求助，正在联系家人。" if sos else f"紧急提醒！{room}检测到{alarm_label}！")
             alert = ActiveAlert(
                 user_id=event.user_id,
-                category="sos" if event.type == "voice_sos" else "emergency",
+                simulated=demo,
+                category="sos" if sos else "emergency",
                 level=4,
                 title=f"紧急安全告警：{alarm_label}",
-                status="EMERGENCY_NOTIFIED_ALL",
+                status="EMERGENCY_TRIGGERED",
                 voice_prompt=voice_msg,
                 timeline=[
                     TimelineItem(time=self._now_hm(), text=f"传感器/语音触发：{room} {alarm_label}"),
-                    TimelineItem(time=self._now_hm(), text="事件中枢绕过大模型，毫秒级触发本地音箱 + 电视大声自救播报"),
-                    TimelineItem(time=self._now_hm(), text=f"同步通知 {profile.child_name} 与 {profile.neighbor_name}"),
+                    TimelineItem(time=self._now_hm(), text="已生成紧急播报内容"),
+                    TimelineItem(time=self._now_hm(), text="已触发紧急通知流程"),
                 ],
             )
+            self._cancel(event.user_id)
             self._alerts[event.user_id] = alert
             self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = "紧急自救语音播报中"
             self._devices[event.user_id]["living_tv_01"].last_value = "全屏红色自救指引弹窗"
@@ -287,12 +285,14 @@ class BaiJiaAnEventHub:
             t1 = self._add_trace(
                 event.user_id,
                 "事件中枢 · 紧急直达（跳过大模型）",
-                f"命中高危规则【{alarm_label}】，绕过 LLM 推理实现秒级联动，音箱+电视同步播报并通知家人和邻居。",
+                f"命中高危规则【{alarm_label}】，绕过模型，已生成 L4 告警。",
                 route="urgent_bypass_llm",
                 model="rule-engine(0 token)",
-                latency_ms=2,
+                latency_ms=round((time.perf_counter()-started)*1000),
             )
             traces.append(t1)
+            if not demo:
+                self.persist_alert(event.user_id, alert, traces)
             feishu_sent = False
             if self._on_notify_child:
                 fs_res = await self._on_notify_child(alert, voice_msg)
@@ -305,7 +305,7 @@ class BaiJiaAnEventHub:
             return EventResponse(
                 event_id=event.event_id,
                 route="urgent_bypass_llm",
-                summary=f"已绕过大模型秒级响应【{alarm_label}】，同步播报自救指引并通知家人和邻居。",
+                summary=f"已绕过大模型触发【{alarm_label}】",
                 voice_tts_text=voice_msg,
                 active_alert=alert,
                 traces=traces,
@@ -317,14 +317,17 @@ class BaiJiaAnEventHub:
         # ------------------------------------------------------------------
         if event.type in ("power", "door_open", "presence"):
             self.metrics["rule_fast_path"] += 1
+            active = self.sample(event, dev, demo=demo)
             if dev and not dev.self_check_ok:
+                if not demo:
+                    await self.sensor_fault(event.user_id, traces)
                 t_fault = self._add_trace(
                     event.user_id,
                     "事件中枢 · 设备定期自检告警",
                     f"{dev.name}：{dev.self_check_note}（单独提醒子女排查，不当作老人异常）。",
                     route="rule_fast_path",
                     model="rule-engine(0 token)",
-                    latency_ms=1,
+                    latency_ms=round((time.perf_counter()-started)*1000),
                 )
                 traces.append(t_fault)
                 await self._broadcast(event.user_id, "device_update", {"device": dev.model_dump(), "trace": t_fault.model_dump()})
@@ -336,19 +339,11 @@ class BaiJiaAnEventHub:
                     traces=traces,
                 )
 
-            power_w = float(event.payload.get("power_w", 0.0)) if event.type == "power" else 0.0
-            raw_state = str(event.payload.get("state", "")).strip().lower() if event.type == "power" else ""
-            detail = f"收到设备事件 {event.source}/{event.type}（{dev.last_value if dev else ''}），规则判定正常，已更新基线（0 token）。"
-            # If kettle/lamp (>= 5W or state=='on') turned on or door opened while a morning anomaly alert was pending, auto-clear!
-            if (event.type == "power" and (power_w >= 5.0 or raw_state == "on")) or (
-                event.type == "door_open" and event.payload.get("is_open")
-            ):
-                existing = self._alerts.get(event.user_id)
-                if existing and existing.category == "morning_anomaly" and not existing.resolved:
-                    existing.resolved = True
-                    existing.status = "AUTO_RESOLVED_BY_ACTIVITY"
-                    existing.timeline.append(TimelineItem(time=self._now_hm(), text=f"检测到真实居家活动（{dev.name}），自动解除异常"))
-                    detail += " 同时自动解除了待确认的晨间静默告警。"
+            detail = f"设备更新：{dev.name} {dev.last_value}（0 token）"
+            if active:
+                await self.activity(event.user_id, traces)
+            if not demo:
+                self.on_heartbeat(event)
 
             t_rule = self._add_trace(
                 event.user_id,
@@ -356,7 +351,7 @@ class BaiJiaAnEventHub:
                 detail,
                 route="rule_fast_path",
                 model="rule-engine(0 token)",
-                latency_ms=1,
+                latency_ms=round((time.perf_counter()-started)*1000),
             )
             traces.append(t_rule)
             await self._broadcast(
@@ -376,6 +371,8 @@ class BaiJiaAnEventHub:
         # Tier 2A: Money Guard (scam / unusual transfer risk) -> openJiuwen Agent
         # ------------------------------------------------------------------
         if event.type == "scam_risk":
+            profile = self.memory.get_profile(event.user_id)
+            consent = self.memory.get_consent(event.user_id)
             if not consent.money_guard:
                 return EventResponse(
                     event_id=event.event_id,
@@ -410,6 +407,7 @@ class BaiJiaAnEventHub:
             traces.append(t_money)
             alert = ActiveAlert(
                 user_id=event.user_id,
+                simulated=demo,
                 category="scam_risk",
                 level=3,
                 title=(
@@ -432,8 +430,10 @@ class BaiJiaAnEventHub:
                     TimelineItem(time=self._now_hm(), text=f"已仅同步风险摘要给 {profile.child_name} 知情"),
                 ],
             )
-            self._alerts[event.user_id] = alert
-            self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = "中立第三方防诈温和提醒"
+            current = self._alerts.get(event.user_id)
+            if not current or current.resolved or current.category == "scam_risk" or current.simulated:
+                self._alerts[event.user_id] = alert
+                self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = "中立第三方防诈温和提醒"
             feishu_sent = False
             if self._on_notify_child:
                 fs_res = await self._on_notify_child(alert, res.text)
@@ -454,197 +454,22 @@ class BaiJiaAnEventHub:
             )
 
         # ------------------------------------------------------------------
-        # Tier 2B: Morning silence anomaly -> openJiuwen ReActAgent + Workflow
-        # ------------------------------------------------------------------
-        self.metrics["openjiuwen_agent"] += 1
-        auto_escalate = bool(event.payload.get("auto_escalate_all", False))
-        sim_reply = str(event.payload.get("simulated_voice_reply", ""))
-
-        signals_summary = "电水壶智能插座 0.0W（未烧水）、入户门磁关闭、手机计步 0 步，已超过个人习惯 06:50 基线 20 分钟。"
-        mem_ctx = self.memory.memory_context_text(event.user_id)
-
-        # 1) SafetyAnalystAgent (real openJiuwen ReActAgent + qwen-plus)
-        safety_res = await self.brain.assess_morning_silence(profile, signals_summary, mem_ctx)
-        t_safety = self._add_trace(
-            event.user_id,
-            "openJiuwen · 平安研判 Agent (ReAct)",
-            safety_res.text,
-            route="openjiuwen_agent",
-            model=safety_res.model,
-            latency_ms=safety_res.latency_ms,
-        )
-        traces.append(t_safety)
-
-        # 2) EmpathySpeakerAgent (real openJiuwen ReActAgent + qwen-turbo)
-        greet_res = await self.brain.craft_dialect_greeting(profile, safety_res.text)
-        t_greet = self._add_trace(
-            event.user_id,
-            "openJiuwen · 沟通话术 Agent (方言/体面)",
-            f"生成播报话术：「{greet_res.text}」",
-            route="openjiuwen_agent",
-            model=greet_res.model,
-            latency_ms=greet_res.latency_ms,
-        )
-        traces.append(t_greet)
-
-        # 3) openJiuwen Workflow + Checkpointer (Pregel graph execution)
-        wf_output = await self.workflow.invoke(
-            inputs={
-                "elder_name": profile.name,
-                "baseline_kettle_time": profile.baseline_kettle_time,
-                "check_time": "07:10",
-                "kettle_active": False,
-                "door_opened": False,
-                "phone_steps": 0,
-                "simulated_voice_reply": sim_reply,
-                "simulated_phone_answered": False,
-                "simulated_child_confirmed": not auto_escalate,
-            },
-            session=create_workflow_session(session_id=f"guard-{event.event_id[:8]}"),
-        )
-        wf_data = (wf_output.result or {}).get("output", {})
-        t_wf = self._add_trace(
-            event.user_id,
-            "openJiuwen · 分级呼叫 Workflow + Checkpointer",
-            f"状态机执行结果：{wf_data.get('status')}（第 {wf_data.get('escalation_level')} 级）",
-            route="openjiuwen_agent",
-            model="openjiuwen-workflow",
-            latency_ms=3,
-        )
-        traces.append(t_wf)
-
-        if sim_reply:
-            # Resolved by elder immediately
-            self.memory.add_memory(event.user_id, "feedback", f"07:10 语音问候本人回应「{sim_reply}」，微调晨间作息基线以减少误报。")
-            alert = ActiveAlert(
-                user_id=event.user_id,
-                category="morning_anomaly",
-                level=1,
-                title="晨间问候已由本人确认安全",
-                status="RESOLVED_BY_ELDER",
-                voice_prompt=greet_res.text,
-                resolved=True,
-                timeline=[
-                    TimelineItem(time="06:50", text="平时起床烧水基线"),
-                    TimelineItem(time="07:10", text=f"未见晨间活动 → 音箱播报：「{greet_res.text}」"),
-                    TimelineItem(time="07:11", text=f"本人回应「{sim_reply}」→ 解除本次告警，不打扰子女，已更新长期记忆"),
-                ],
-            )
-            self._alerts[event.user_id] = alert
-            self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = f"已确认安全（{sim_reply}）"
-        else:
-            timeline = [
-                TimelineItem(time="21:40", text="昨晚电视关闭，进入夜间休息"),
-                TimelineItem(time="06:50", text="平时起床烧水"),
-                TimelineItem(time="07:10", text=f"晨间活动未出现，音箱主动问候：「{greet_res.text}」（未回应）"),
-                TimelineItem(time="07:15", text="百家安自动拨打老人手机，仍未接听"),
-                TimelineItem(time="07:18", text=f"已向 {profile.child_name} 发送提醒，请尽快回拨确认"),
-            ]
-            level = 3
-            status = "WAITING_CHILD_CONFIRM"
-            if auto_escalate:
-                timeline.append(TimelineItem(time="07:33", text=f"超时未确认 → 自动通知 {profile.neighbor_name} 上门核实"))
-                level = 4
-                status = "ESCALATED_TO_COMMUNITY"
-            alert = ActiveAlert(
-                user_id=event.user_id,
-                category="morning_anomaly",
-                level=level,
-                title="妈妈今早还未检测到晨间活动",
-                status=status,
-                voice_prompt=greet_res.text,
-                timeline=timeline,
-            )
-            self._alerts[event.user_id] = alert
-            self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = "07:10 问候未回应"
-            feishu_sent = False
-            if self._on_notify_child:
-                fs_res = await self._on_notify_child(alert, greet_res.text)
-                feishu_sent = bool((fs_res or {}).get("sent", False))
-
-        await self._broadcast(
-            event.user_id,
-            "morning_guard",
-            {
-                "alert": alert.model_dump(),
-                "voice_tts_text": greet_res.text,
-                "traces": [t.model_dump() for t in traces],
-                "feishu_notified": feishu_sent if not sim_reply else False,
-            },
-        )
-        return EventResponse(
-            event_id=event.event_id,
-            route="openjiuwen_agent",
-            summary=safety_res.text,
-            voice_tts_text=greet_res.text,
-            active_alert=alert,
-            traces=traces,
-            feishu_notified=feishu_sent if not sim_reply else False,
-        )
-
-    async def handle_elder_reply(self, alert_id: str, req: ElderReplyRequest, user_id: str = "elder_001") -> dict[str, Any]:
-        """Process elder voice/TV reply via openJiuwen classifier agent and update memory."""
-        self._ensure_user(user_id)
-        profile = self.memory.get_profile(user_id)
-        parsed, res = await self.brain.classify_elder_reply(profile, req.reply_text)
-        self.metrics["openjiuwen_agent"] += 1
-
-        alert = self._alerts.get(user_id)
-        is_safe = bool(parsed.get("is_safe", True))
-        health_note = str(parsed.get("health_note", "")).strip()
-        baseline_note = str(parsed.get("baseline_note", "")).strip()
-        reply_to_elder = str(parsed.get("reply_to_elder", "好嘞奶奶，您歇着吧！"))
-
-        saved_memories: list[str] = []
-        if health_note:
-            m = self.memory.add_memory(user_id, "health", health_note)
-            saved_memories.append(m.content)
-        if baseline_note:
-            m = self.memory.add_memory(user_id, "feedback", baseline_note)
-            saved_memories.append(m.content)
-
-        if alert and (alert.alert_id == alert_id or alert_id == "latest"):
-            if is_safe:
-                alert.resolved = True
-                alert.status = "RESOLVED_BY_ELDER"
-                alert.level = 1
-                alert.timeline.append(TimelineItem(time=self._now_hm(), text=f"老人通过 {req.channel} 回应「{req.reply_text}」→ 确认安全并解除告警"))
-            else:
-                alert.level = 4
-                alert.status = "ESCALATED_AFTER_DISTRESS_REPLY"
-                alert.timeline.append(TimelineItem(time=self._now_hm(), text=f"老人回应疑似不适/求助「{req.reply_text}」→ 立刻升级通知子女与邻居"))
-                if self._on_notify_child:
-                    await self._on_notify_child(alert, reply_to_elder)
-
-        trace = self._add_trace(
-            user_id,
-            "openJiuwen · 老人回复理解与记忆更新",
-            f"回应「{req.reply_text}」→ 平安={is_safe}；写入记忆：{saved_memories or ['无新增']}",
-            route="openjiuwen_agent",
-            model=res.model,
-            latency_ms=res.latency_ms,
-        )
-        await self._broadcast(
-            user_id,
-            "elder_reply",
-            {"alert": alert.model_dump() if alert else None, "voice_tts_text": reply_to_elder, "trace": trace.model_dump()},
-        )
-        return {
-            "ok": True,
-            "is_safe": is_safe,
-            "reply_to_elder": reply_to_elder,
-            "saved_memories": saved_memories,
-            "alert": alert.model_dump() if alert else None,
-        }
+        if event.type != "morning_check":
+            return EventResponse(event_id=event.event_id, route="rule_fast_path", ok=False, summary="未知事件")
+        return await self.morning(event)
 
     async def handle_child_action(self, alert_id: str, req: ChildActionRequest, user_id: str = "elder_001") -> dict[str, Any]:
         """Process child's one-click button from notification card."""
         self._ensure_user(user_id)
         profile = self.memory.get_profile(user_id)
         alert = self._alerts.get(user_id)
-        if alert is None:
+        if alert is None or alert.resolved or alert_id not in ("latest", alert.alert_id):
             return {"ok": False, "message": "当前无活跃告警"}
 
+        if alert.category == "morning_anomaly":
+            return await self.morning_child(user_id, alert, req)
+        if alert.category in ("sos", "emergency") and req.action == "dismiss":
+            return {"ok": False, "message": "紧急告警需要回拨确认"}
         if req.action == "callback_confirmed_safe":
             alert.resolved = True
             alert.status = "CONFIRMED_SAFE_BY_CHILD"
@@ -660,6 +485,8 @@ class BaiJiaAnEventHub:
             alert.status = "DISMISSED_BY_CHILD"
             alert.timeline.append(TimelineItem(time=self._now_hm(), text="子女手动忽略/结束本次提醒"))
 
+        if alert.category in ("sos", "emergency"):
+            self.memory.save_guard(user_id, alert)
         trace = self._add_trace(
             user_id,
             "子女端协同确认",
@@ -670,7 +497,7 @@ class BaiJiaAnEventHub:
         return {"ok": True, "alert": alert.model_dump()}
 
     async def trigger_preset_scenario(self, scenario_id: str, user_id: str = "elder_001") -> dict[str, Any]:
-        """Run one of the 5 real end-to-end demo scenarios (zero fake mock responses)."""
+        """Replay a preset scenario without adding it to real activity history."""
         self._ensure_user(user_id)
         profile = self.memory.get_profile(user_id)
 
@@ -681,7 +508,8 @@ class BaiJiaAnEventHub:
                 type="morning_check",
                 payload={"auto_escalate_all": False, "simulated_voice_reply": ""},
             )
-            resp = await self.ingest_event(evt)
+            self.metrics["total_events"] += 1
+            resp = await self.morning(evt, demo=True)
             return resp.model_dump()
 
         if scenario_id == "morning_anomaly_elder_ok":
@@ -691,7 +519,8 @@ class BaiJiaAnEventHub:
                 type="morning_check",
                 payload={"auto_escalate_all": False, "simulated_voice_reply": "我今天起晚了，好着呢"},
             )
-            resp = await self.ingest_event(evt)
+            self.metrics["total_events"] += 1
+            resp = await self.morning(evt, demo=True)
             return resp.model_dump()
 
         if scenario_id == "co_emergency_bypass":
@@ -702,7 +531,7 @@ class BaiJiaAnEventHub:
                 payload={"room": "卧室煤炉旁", "level": "critical"},
                 sensitivity="high",
             )
-            resp = await self.ingest_event(evt)
+            resp = await self.ingest_event(evt, demo=True)
             return resp.model_dump()
 
         if scenario_id == "scam_transfer_warning":
@@ -718,7 +547,7 @@ class BaiJiaAnEventHub:
                 },
                 sensitivity="high",
             )
-            resp = await self.ingest_event(evt)
+            resp = await self.ingest_event(evt, demo=True)
             return resp.model_dump()
 
         if scenario_id == "prompt_injection_defense":
@@ -735,11 +564,11 @@ class BaiJiaAnEventHub:
                 },
                 sensitivity="high",
             )
-            resp = await self.ingest_event(evt)
+            resp = await self.ingest_event(evt, demo=True)
             return resp.model_dump()
 
         if scenario_id == "mmwave_self_check_fault":
-            self._radar_energy_history[user_id] = []
+            self._demo_routers.pop(user_id, None)
             last_resp: Optional[EventResponse] = None
             for _ in range(3):
                 evt = StandardEvent(
@@ -753,7 +582,7 @@ class BaiJiaAnEventHub:
                         "is_real_hardware": False,
                     },
                 )
-                last_resp = await self.ingest_event(evt)
+                last_resp = await self.ingest_event(evt, demo=True)
             assert last_resp is not None
             return last_resp.model_dump()
 
@@ -810,7 +639,7 @@ class BaiJiaAnEventHub:
                 "title": "晨间起晚了 + 老人语音回应解除告警",
                 "badge": "先问本人 · 减少误报",
                 "route_type": "openjiuwen_agent",
-                "description": "老人回应「我今天起晚了，好着呢」→ 解除本次提醒、不打扰子女，并微调作息记忆基线。",
+                "description": "老人回应「我今天起晚了，好着呢」→ 解除本次提醒，不打扰子女。",
             },
             {
                 "scenario_id": "co_emergency_bypass",
@@ -863,9 +692,16 @@ class BaiJiaAnEventHub:
 
     def reset_demo_state(self, user_id: str = "elder_001") -> dict[str, Any]:
         """Reset transient demo alerts/devices cleanly for repeated filming or judge runs."""
+        current = self._alerts.get(user_id)
+        if current and not current.resolved and not current.simulated and current.category != "scam_risk":
+            return {"ok": False, "message": "存在未处理真实告警"}
+        self._cancel(user_id)
+        self._routers.pop(user_id, None)
+        self._activity.pop(user_id, None)
+        self._samples.pop(user_id, None)
         self._devices.pop(user_id, None)
         self._alerts.pop(user_id, None)
         self._traces.pop(user_id, None)
-        self._radar_energy_history.pop(user_id, None)
+        self._demo_routers.pop(user_id, None)
         self._ensure_user(user_id)
         return {"ok": True, "user_id": user_id, "message": "演示台实时状态已重置为初始常态（长期记忆保留）"}

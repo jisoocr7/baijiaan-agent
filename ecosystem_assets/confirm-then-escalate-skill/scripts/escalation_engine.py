@@ -33,7 +33,7 @@ DEFAULT_SAFE_KEYWORDS: tuple[str, ...] = (
 )
 
 DEFAULT_DISTRESS_KEYWORDS: tuple[str, ...] = (
-    "救命",
+    "救命", "摔", "快救", "救我", "求救", "晕", "胸口疼", "喘不上", "起不来", "呼救", "跌倒", "呼吸困难",
     "摔倒",
     "摔了",
     "头晕",
@@ -85,6 +85,39 @@ class EscalationRequest:
         }
 
 
+def is_distress(text: str, keywords=None) -> bool:
+    compact = "".join((text or "").casefold().split())
+    return any(k.casefold() in compact for k in (keywords or DEFAULT_DISTRESS_KEYWORDS) if k)
+
+
+def safe_reply(text: str, keywords=None) -> bool:
+    import re
+    normalized = text.strip().casefold().rstrip("。！!. ")
+    if is_distress(text) or any(k in normalized for k in ("不", "别管", "?", "？", "难受", "但是", "可是", "危险", "疼", "痛")):
+        return False
+    # Parse whole statements with a bounded vocabulary. A substring like “好” in
+    # “好像” must never end a check-in. Unknown clauses leave the alert open.
+    if len(normalized) > 160:
+        return False
+    phrases = {k.casefold() for k in (keywords or DEFAULT_SAFE_KEYWORDS) if k}
+    phrases.update(("好着呢", "很好", "挺好", "平安", "没事儿", "没问题", "我很好"))
+    fillers = ("我", "今天", "今儿", "身体", "现在", "都", "一切", "只是", "就是")
+    clauses = re.split(r"[，,。]+", normalized)
+    confirmed = False
+    for clause in clauses:
+        clause = clause.strip()
+        if not clause:
+            continue
+        for prefix in fillers:
+            clause = clause.removeprefix(prefix)
+        if confirmed and clause in ("有点咳嗽", "有点累", "有点困"):
+            continue
+        if clause not in phrases and clause.rstrip("了啊呀呢") not in phrases:
+            return False
+        confirmed = True
+    return confirmed
+
+
 class AnomalyGateComponent(WorkflowComponent):
     """Node 1: Short-circuit if normal activity confirms no real anomaly."""
 
@@ -99,7 +132,7 @@ class AnomalyGateComponent(WorkflowComponent):
             "tier_acks": inputs.get("tier_acks") or {},
             "safe_keywords": inputs.get("safe_keywords") or list(DEFAULT_SAFE_KEYWORDS),
             "distress_keywords": inputs.get("distress_keywords") or list(DEFAULT_DISTRESS_KEYWORDS),
-            "should_check_in": not has_normal,
+            "should_check_in": not has_normal or is_distress(inputs.get("subject_reply", ""), inputs.get("distress_keywords")),
         }
 
 
@@ -123,15 +156,14 @@ class PrimaryConfirmComponent(WorkflowComponent):
         primary_prompt = prompt_tpl.format(subject_name=subject, anomaly_summary=summary)
 
         reply = (inputs.get("subject_reply") or "").strip()
-        reply_lower = reply.lower()
         distress_kws = [k.lower() for k in (inputs.get("distress_keywords") or [])]
         safe_kws = [k.lower() for k in (inputs.get("safe_keywords") or [])]
 
         # Distress check ALWAYS takes priority over safe keywords
-        if reply and any(kw in reply_lower for kw in distress_kws):
+        if reply and is_distress(reply, distress_kws):
             outcome = "distress"
             feedback = f"Distress signal detected in reply ('{reply}'); bypassing intermediate waits."
-        elif reply and any(kw in reply_lower for kw in safe_kws):
+        elif reply and safe_reply(reply, safe_kws):
             outcome = "safe"
             feedback = f"Subject confirmed safe ('{reply}'); adjust personal baseline to reduce false alerts."
         else:

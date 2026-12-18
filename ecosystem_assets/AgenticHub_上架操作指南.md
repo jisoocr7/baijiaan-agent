@@ -1,25 +1,25 @@
 # openJiuwen Agentic Hub 通用资产上架操作指南（对齐官方 `/publish-guide` 规范）
 
 > 适用对象：**韦昊 / 谢政茹**（对应复赛评分项「openJiuwen 生态贡献 · 20 分」核心拿分点）。  
-> **当前状态（2026-12-07）**：两项资产均已按官方 `openJiuwen-ai/skillhub` 规范打包验证并**成功提交至公开市场进入审核**！
-> - 资产 1（连接器）：https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.0
-> - 资产 2（Skill）：https://agentichub.openjiuwen.com/assets/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0
+> **当前状态（2026-12-19）**　两项资产均已在 Agentic Hub 公开上架。
+> - [Home Assistant IoT Connector v1.0.1](https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1)
+> - 资产 2（Skill）：https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0
 >
 > 已严格对齐 `https://agentichub.openjiuwen.com/publish-guide` 与 `openJiuwen-ai/skillhub` 实测规则：
-> - **`连接器`（`agent-mcp`）**：网页上传包装 `.zip`（含外层 `plugin.yaml`、`icon.png` 及内层 `manifest.json` + `mcp.json` + `token-schema.json` + `README.md` + MCP Server 代码）；
+> - **连接器**　v1.0.1 使用 `remote-mcp`，由 `scripts/package_ecosystem_assets.py` 打包。安装包包含远程连接配置与使用指南，不含本地 Python 服务。
 > - **`Skill`**：网页上传**本地文件夹**（文件夹名严格与根级 `SKILL.md` 中的 `name` 一致，不要选 `.zip`）+ 上传本地 `assets/icon.png`。
 
 ---
 
 ## 资产 1：发布 `home-assistant-iot-connector`（连接器 · `.zip`）
 
-- **发布类型**：选择 **`连接器`**（`公开` → `新连接器（首次发布）`）
-- **上传连接器包（zip）**：`D:\aaa1031华为比赛\baijiaan-agent\ecosystem_assets\dist\home-assistant-iot-connector-1.0.0.zip`
+- **发布类型**：选择 **`连接器`**（`公开` → `已有连接器的版本更新`）
+- **上传连接器包（zip）**：`D:\aaa1031华为比赛\baijiaan-agent\ecosystem_assets\dist\home-assistant-iot-connector-1.0.1.zip`
 - **连接器包名**：`home-assistant-iot-connector`
-- **版本号**：`1.0.0`
+- **版本号**：`1.0.1`
 - **显示名**：`Home Assistant IoT Connector`
-- **描述**：`面向 openJiuwen 的 Home Assistant / ESP32 通用物联网接入连接器，内置高危事件 0 token 毫秒级绕过大模型直达、日常传感规则快路径（实测省 80%+ token）与传感器“在线≠在工作”假在线自检。`
-- **标签**：`connector, iot, home-assistant, esp32, edge-ai`
+- **描述**　面向 openJiuwen 的免安装远程物联网 MCP 连接器，提供三层事件路由、设备活性自检与路由统计。
+- **标签**：`connector, iot, home-assistant, esp32, remote-mcp`
 
 ---
 
@@ -37,5 +37,5 @@
 ---
 
 ## 留存复赛证据
-1. 提交审核后及审核通过上架后，截高清图存至 `D:\aaa1031华为比赛\过程记录\04_生态贡献证明\`；
-2. 复制 2 个资产的公开访问链接（无痕浏览器验证可打开），填入 `ecosystem/ecosystem_report.md` 的 `2.1 贡献的生态资产`。
+1. 两项资产的公开上架截图已归档至仓库外的 `过程记录/04_生态贡献证明/`，编号 06 为 Skill，编号 08 为 MCP 连接器。
+2. 公开链接已收录在 `ecosystem/ecosystem_report.md` 第 2.1 节。

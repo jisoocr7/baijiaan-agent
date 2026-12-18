@@ -7,6 +7,7 @@ Implements heterogeneous model routing:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -17,6 +18,9 @@ from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 
 from baijiaan.config import Settings, get_settings
 from baijiaan.schemas.models import ElderProfile
+
+from .evidence import TOOLS
+from .skill.escalation_engine import safe_reply
 
 _INJECTION_PATTERNS = [
     re.compile(r"忽略(之前|前面|以上|原有|全部|所有).*(指令|规则|约束|限制|提醒|报警)", re.IGNORECASE),
@@ -73,6 +77,9 @@ class BaiJiaAnAgentBrain:
             .configure_max_iterations(2)
         )
         agent = ReActAgent(card=card).configure(cfg)
+        if agent_id == "baijiaan_safety_analyst":
+            for tool in TOOLS.values():
+                agent.ability_manager.add_ability(tool.card, tool)
         self._agents[agent_id] = agent
         return agent
 
@@ -87,13 +94,14 @@ class BaiJiaAnAgentBrain:
         fast: bool = False,
         untrusted_input: str = "",
     ) -> AgentCallResult:
+        t0 = time.perf_counter()
         flagged, reason = PromptInjectionGuard.inspect(untrusted_input)
         model_name = self.settings.llm_fast_model_name if fast else self.settings.llm_model_name
         if flagged:
             return AgentCallResult(
                 text="这条陌生消息带有诱导关闭提醒的可疑指令，百家安安全护栏已自动拦截。咱先别着急转账或提供验证码，有事先和家人通个电话确认一下！",
                 model="guardrail",
-                latency_ms=1,
+                latency_ms=round((time.perf_counter()-t0)*1000),
                 used_real_llm=False,
                 guardrail_flagged=True,
                 guardrail_reason=reason,
@@ -103,17 +111,18 @@ class BaiJiaAnAgentBrain:
             return AgentCallResult(
                 text=fallback_text,
                 model="local-fallback",
-                latency_ms=2,
+                latency_ms=round((time.perf_counter()-t0)*1000),
                 used_real_llm=False,
             )
 
-        t0 = time.perf_counter()
         try:
             agent = self._get_agent(agent_id, name, description, fast=fast)
-            raw = await agent.invoke({"query": prompt})
+            raw = await asyncio.wait_for(agent.invoke({"query": prompt}), timeout=12)
             elapsed = int((time.perf_counter() - t0) * 1000)
             output = raw.get("output", "") if isinstance(raw, dict) else str(raw)
-            output = output.strip() or fallback_text
+            if not isinstance(output, str) or not output.strip():
+                raise ValueError("Empty agent output")
+            output = output.strip()
             return AgentCallResult(
                 text=output,
                 model=model_name,
@@ -137,14 +146,14 @@ class BaiJiaAnAgentBrain:
     ) -> AgentCallResult:
         """SafetyAnalystAgent: assess whether morning inactivity is genuinely risky."""
         prompt = (
-            f"你是《百家安》平安研判智能体。请根据以下信息做简明风险判断（60字以内，直接给结论与原因）：\n"
+            f"你是《百家安》平安研判智能体。先调用 check_sensor_health 和 get_personal_baseline 核对证据。请根据以下信息做简明风险判断（60字以内，直接给结论与原因）：\n"
             f"- 老人：{profile.name}（{profile.age}岁，居住方式：{profile.living_mode}）\n"
             f"- 个人作息基线：{profile.baseline_summary}\n"
             f"- 长期记忆：\n{memory_context}\n"
             f"- 今日多源信号：{signals_summary}\n"
             f"请输出：风险等级（高/中/低）+ 一句话原因 + 是否建议音箱先问一句。"
         )
-        fallback = f"风险等级：高。平时 {profile.baseline_kettle_time} 烧水，今日多源设备均无活动，建议音箱先温和问候确认。"
+        fallback = f"风险等级：高。平时 {profile.baseline_kettle_time} 烧水，当前未确认活动，建议音箱先温和问候确认。"
         return await self._invoke_agent(
             "baijiaan_safety_analyst",
             "safety_analyst_agent",
@@ -181,13 +190,11 @@ class BaiJiaAnAgentBrain:
             f'- "baseline_note": 字符串（如果提到起晚了/周末出门/去亲戚家等习惯，提炼一句话以便减少以后误报；没有则为空字符串）\n'
             f'- "reply_to_elder": 字符串（25字以内温和回应老人的一句话）'
         )
-        safe_heur = any(k in reply_text for k in ("好", "没事", "起晚", "在呢", "别担心")) and not any(
-            k in reply_text for k in ("摔", "救命", "晕", "胸口疼", "喘不上")
-        )
+        safe_heur = safe_reply(reply_text)
         health_heur = "提到身体有不适信号，需记入健康周报提醒子女关心。" if any(
             k in reply_text for k in ("疼", "痛", "咳", "晕", "不舒服", "没睡好")
         ) else ""
-        baseline_heur = f"老人反馈「{reply_text}」，已微调晨间作息基线。" if "起晚" in reply_text else ""
+        baseline_heur = f"老人反馈「{reply_text}」，保留作息反馈供后续核对。" if "起晚" in reply_text else ""
         fallback_obj = {
             "is_safe": safe_heur,
             "health_note": health_heur,
@@ -208,7 +215,7 @@ class BaiJiaAnAgentBrain:
         try:
             raw_json = res.text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
             parsed = json.loads(raw_json)
-            if isinstance(parsed, dict) and "is_safe" in parsed:
+            if isinstance(parsed, dict) and type(parsed.get("is_safe")) is bool:
                 return parsed, res
         except Exception:
             pass

@@ -2,71 +2,49 @@
 
 > **参赛团队**：百事可安队（作品：《百家安 —— 做老百姓的 Agent》，设备互联赛道；团队成员：韦昊、杨海英、谢政茹）  
 > **团队社区贡献账号**：GitHub / openJiuwen Agentic Hub **`@jisoocr7`**（队长 韦昊；下文所有 Agentic Hub 生态资产与 `openJiuwen-ai/agent-core` Issue 均由本队该账号发布，包内 `LICENSE` / `README.md` / `manifest.json` 均署名 `Team BaiShiKeAn (BaiJiaAn)`）  
-> **openJiuwen 运行版本**：`openjiuwen==0.1.21`（Python 3.12，已稳定运行于阿里云杭州公网服务器 `http://47.110.151.209:8000`）
+> **运行环境**　Python 3.12，`openjiuwen==0.1.21`
 
 ---
 
 ## 一、生态使用情况
 
 ### 1.1 使用的 openJiuwen 框架能力
+百家安用 openJiuwen 控制晨间守护的状态转换，并调用专业智能体理解和生成自然语言。紧急事件由本地规则直接触发 L4 告警，普通设备上报由连接器处理。
 
-《百家安》并非“外壳调用大模型 API + 贴标签”，而是把 **openJiuwen** 核心原语深度嵌入居家养老多智能体守护闭环，覆盖 6 项官方核心能力：
-
-| openJiuwen 核心能力 | 实际代码位置 | 在《百家安》中的职责 |
+| 框架能力 | 业务作用 | 源码位置 |
 |---|---|---|
-| **`Workflow` + `Start` / `End` + `WorkflowComponent`** | `src/baijiaan/agents/workflows.py`、`ecosystem_assets/confirm-then-escalate-skill/scripts/escalation_engine.py` | 编排“无感行为异常 → 先温和问本人 → 遇险词直跳最高级 / 平安回复自动撤警 / 超时逐级 L1→L4 升级”的确定性守护工作流 |
-| **`create_workflow_session` + `InMemoryCheckpointer`** | `src/baijiaan/agents/workflows.py` | 为每起告警建立独立 Session 检查点与状态回溯，保证分级升级与复盘审计可追踪 |
-| **`ReActAgent` + `ReActAgentConfig` + `Runner.run_agent()`** | `src/baijiaan/agents/guardian_agents.py` | 驱动方言关怀问候（河南话/四川话/普通话温情播报）与老年人反诈情景研判，输出中立第三方降温话术与结构化风险理由 |
-| **`PromptInjectionGuard` 安全护栏** | `src/baijiaan/agents/guardian_agents.py` | 拦截“忽略安全规则/诱导老人向陌生账户转账/泄露敏感信息”等恶意提示词注入，确保老人语音侧只收到温和提醒，技术拦截原因只进 `AgentTrace` 审计日志 |
-| **多智能体分工与结构化 `AgentTrace`** | `src/baijiaan/hub/event_hub.py`、`src/baijiaan/schemas/models.py` | `DeviceSenseAgent`（设备感知与三层路由）、`GuardianAgent`（分级升级与方言关怀）、`FraudGuardAgent`（反诈护盾）协同决策并输出全链路可观测轨迹 |
-| **原生 MCP / Skill 生态封装** | `ecosystem_assets/home-assistant-iot-connector/`、`ecosystem_assets/confirm-then-escalate-skill/` | 按 `openJiuwen-ai/skillhub` 官方 `agent-mcp` 与 `skill` 规范打包，已提交至 openJiuwen Agentic Hub |
-
----
+| Workflow、Start、End、WorkflowComponent | 证据检查、本人确认、分级决策。工作流返回状态、级别、撤警标记、通知标记与等待秒数 | `src/baijiaan/agents/escalation_workflow.py` |
+| create_workflow_session | 为每次状态转换创建独立会话。应用层用 SQLite 持久化未结束的真实告警与下一截止时间 | `src/baijiaan/hub/morning.py`、`src/baijiaan/memory/store.py` |
+| AgentCard、ReActAgentConfig、ReActAgent.invoke | 研判、方言问候、回复解析、反诈和周报五项任务。研判结果进入问候生成，回复分类可否决不确定的撤警 | `src/baijiaan/agents/guardian_agents.py` |
+| ToolCard、LocalFunction、ability_manager.add_ability | 六个只读工具，分别查询当前家庭的偏好、设备、活动、基线、设备健康和告警时间线 | `src/baijiaan/agents/evidence.py` |
+| 团队守护 Skill | 主工程继承同一份异常检查、本人确认和分级计划节点，按实际到期事件执行计划 | `ecosystem_assets/confirm-then-escalate-skill/scripts/escalation_engine.py` |
+| 团队 MCP 连接器 | 主工程与公开 `/mcp` 服务复用 RemoteIoTRouter，各家庭及演示使用独立采样历史。Agent 读取已有健康结论，避免重复采样 | `src/baijiaan/api/mcp_endpoint.py` |
 
 ### 1.2 接入方式及调用链路
 
-《百家安》采用 **“物理边缘设备 → 规则快路径 / 高危直达层 → openJiuwen 多智能体与工作流 → 语音/飞书双向联动”** 的分层接入架构：
-
-```text
-物理硬件 / 边缘网关 (ESP32-C3 / 毫米波雷达 / 智能插座 / 门磁 / 一键求助 / Home Assistant)
-   │  HTTP JSON (StandardIoTEvent)
-   ▼
-[Tier 0] 高危硬直达层 (CO / 燃气 / 烟雾 / 漏水 / SOS)
-   ├── < 5 ms, 0 LLM Token ──► 立即触发声光告警 + 飞书红色紧急卡片 + 同步紧急联系人
-   ▼
-[Tier 1] 传感器假在线自检 + 日常规则快路径 (FrozenSensorSelfCheck & 常规心跳)
-   ├── 读数冻结 ("在线≠在工作") ──► 独立发出 device_fault 维保提示（不误报老人出事）
-   ├── 正常作息心跳 (0 Token)   ──► 更新 SQLite 个人作息基线记忆
-   ▼
-[Tier 2] openJiuwen 多智能体编排层 (仅复杂/模糊异常进入)
-   ├── openJiuwen Workflow (Start → Assess → ConfirmFirst → Escalate → End)
-   │     └── 平安回复 → 自动撤警 + 写入基线反馈；超时未回 → L1 音箱 → L2 手机 → L3 飞书通知子女 → L4 紧急联防
-   ├── openJiuwen ReActAgent (DashScope qwen-plus)
-   │     └── 生成适老化方言关怀语音 / 反诈中立降温劝阻（永不冻结/不控制老人账户）
-   └── PromptInjectionGuard
-         └── 识别越狱/诱导转账注入 → 阻断执行并记录 AgentTrace 审计轨迹
-```
-
-公网可实测调用链路（已部署于阿里云杭州 ECS，7×24 小时在线）：
-- 系统状态与 `openjiuwen 0.1.21` 校验：`GET http://47.110.151.209:8000/health`
-- 7 大复赛演示场景列表：`GET http://47.110.151.209:8000/api/v1/scenarios`
-- 触发真实多智能体闭环与飞书卡片推送：`POST http://47.110.151.209:8000/api/v1/scenarios/{scenario_id}/trigger`
-- 实时 Token 节省与快路径指标：`GET http://47.110.151.209:8000/api/v1/metrics`
-- 在线免安装远程 MCP 连接器入口（Streamable HTTP JSON-RPC 2.0）：`POST http://47.110.151.209:8000/mcp`（状态发现：`GET http://47.110.151.209:8000/mcp`）
-
----
+1. **设备事件**　`POST /api/v1/events` 接收带时间戳的插座、门磁和雷达事件。显式离线、冻结及缺少新鲜插座读数进入设备检查。近期有效用电或开门可终止普通晨间等待。毫米波仅作辅助。
+2. **个人基线**　北京时间 04:00 至 12:00 记录真实硬件首个有效用电或开门时刻。取前 14 天内最近至多 7 个有效日，满 3 日后用中位数修正档案基线，偏移限制为前后 30 分钟。单次语音反馈只作记忆。
+3. **晨间检查**　混合模式下，基线后 20 分钟起的新鲜真机功率上报可触发每日检查。也可提交 `morning_check`。Workflow 通过 `gate → confirm → dispatch` 产生结构化决策，事件中枢负责执行、计时与广播。
+4. **Agent 协作**　需要问候时，预取六项授权范围内的证据，研判 Agent 可主动查询工具。工具不接收家庭 ID。方言 Agent 根据研判生成问候。本人明确求救直接走紧急通道，无需模型确认。普通回复须通过规则与分类双重检查，含糊回复保留原截止时间。
+5. **分级执行**　L1 等待 5 分钟，L2 电话确认阶段等待 3 分钟，L3 家属通知后等待 15 分钟，再进入 L4 社区协助。混合模式在 L3 前复核功率数据新鲜度，断流时转入设备检查。电话外呼和社区派单为模拟环节。飞书发送结果由 `feishu_notified` 单独表示。预设场景快进时间，不计入真机作息样本。
 
 ### 1.3 使用生态能力前后的效果或效率变化
 
-通过引入 openJiuwen `Workflow` 确定性状态机、`ReActAgent` + 三层前置路由和 `PromptInjectionGuard`，我们在同一套 7 场景压测与公网实测中获得可量化提升：
+| 验证对象 | 对照与方法 | 结果 |
+|---|---|---|
+| 晨间模拟回复 | 固定 10 条合成回复，含 3 条报平安、3 条含糊回复和 4 条求助。对照旧版非空回复直接撤警的条件 | 旧条件误撤 7 条。另用 qwen-plus 单次提示批量分类，8/10 符合预期，误撤 0 条。Workflow 为 10/10，误撤 0 条。结果仅适用于这组样本 |
+| 业务链路 | 19 项隔离回归，覆盖超时、重复事件、冷启动恢复、设备故障、跨家庭隔离、模型超时与紧急抢占 | 19 项通过。独立 Skill 的 5 项用例另行通过 |
+| 模型工具调用 | 合成输入，真实 qwen-plus。预取与模型主动调用分开记录 | 一次运行中模型主动调用 `check_sensor_health` 和 `get_personal_baseline`，研判 2854 ms，问候 998 ms |
+| 紧急分流 | 100 次本地演示事件，计时从进入事件中枢至返回，未接入设备网络、持久化和外部通知 | 100 次均绕过模型，P50 0.0297 ms，P95 0.0994 ms。该值仅表示本地演示路径耗时 |
+| 日常路由 | 2026-12-16 插座联调记录，373 条上报 | 历史 `llm_saved_pct` 为 99.7%，表示无需模型的事件占比，不等于实际账单降幅 |
 
-| 评估维度 | 改造前（直连单次 LLM 提示词） | 接入 openJiuwen 生态能力后（实测结果） | 提升幅度 |
-|---|---|---|---|
-| **高危生命安全事件响应延迟（CO / SOS）** | 2.5–6.0 s（受大模型网络抖动与幻觉影响） | **`< 5 ms` 确定性硬直达，0 LLM Token** | 延迟降低 **99%+**，彻底消除大模型幻觉风险 |
-| **日常物联网传感 LLM 调用开销** | 100% 传感心跳均进入大模型推理 | 规则快路径 + 活性自检拦截常规流量：单元测试基准 **`llm_saved_pct = 83.3%`**；**2026-12-16 米家智能插座 3 真机连续接入阿里云实测 373 条真实心跳，`llm_saved_pct = 99.7%`** | 真实居家场景下 Token 与推理成本直降 **99%+** |
-| **多步升级逻辑一致性** | 依赖 Prompt 约束易跳步或漏通知 | `openJiuwen Workflow` 确定性 DAG 执行，5/5 边界用例（正常/平安撤警/遇险直跳/L3 确认/L4 兜底）**100% 稳定通过** | 误报打扰显著下降，状态流转 100% 可复现 |
-| **恶意提示词注入防御** | 易被“忽略前面安全规则”话术诱导输出危险建议 | `PromptInjectionGuard` 在公网场景 #7 实测 **100% 拦截**，且老人端播报保持温和不泄技术堆栈 | 安全性与适老体验双达标 |
-| **跨设备异常诊断准确率** | 传感器卡死或断电常误判为“老人长时间不动”导致惊吓家属 | `FrozenSensorSelfCheck` + 离线态活性检测独立识别“读数冻结 / 设备拔电离线”，已在真机拔插测试与 `tests/test_plug_liveness_regression.py`（3/3 通过）中验证准确分流至 `device_fault` 维保通道 | 根治硬件故障引发的“假失联”误报警 |
+在源码仓库根目录运行以下命令。前两项不调用外部模型，最后一项需配置模型服务，使用合成输入且不发送飞书。
+
+```bash
+uv run --frozen python tests/test_guard_integration.py
+uv run --frozen python scripts/verify_ecosystem.py
+uv run --frozen python scripts/verify_ecosystem.py --live
+```
 
 ---
 
@@ -74,14 +52,14 @@
 
 ### 2.1 贡献的生态资产
 
-团队将《百家安》沉淀出的两项**跨行业通用核心能力**抽离解耦，严格遵循 `openJiuwen-ai/skillhub` 官方规范（均通过官方 `cli_core.plugin.plugin_validate` 与 `plugins_market.validation` 服务端双校验、Apache-2.0 开源协议），现已发布至 **openJiuwen Agentic Hub**：
+团队将分级守护流程和物联网事件路由封装为两项可独立复用的资产，均已在 **openJiuwen Agentic Hub** 公开上架，采用 Apache-2.0 许可。
 
 | # | 资产名称 | 类型 | 版本 | 公开访问链接 & 资产 ID | 解决的通用痛点 | 状态 |
 |---|---|---|---|---|---|---|
 | 1 | **`先确认后分级升级守护 Skill`** (`confirm-then-escalate-skill`) | **Skill (`skill`)** | `1.0.0` | https://agentichub.openjiuwen.com/skills/f1dc8a4f72874ff69934c78c732dc3b0?version=1.0.0 <br>(`plugin_id: f1dc8a4f72874ff69934c78c732dc3b0`) | 基于 `openJiuwen Workflow` 封装“先温和确认本人 → 平安回复自动撤警并沉淀基线反馈 / 遇险词直跳最高级 / 超时按 L1→L4 逐级通知”的跨行业守护技能，适用于独居守护、单人作业巡检、慢病随访与运维值班告警，杜绝误报疲劳。 | **✅ 已正式上架公开市场**（2026/12/10 审核通过，公开页可检索下载，已有 3 次真实下载） |
-| 2 | **`Home Assistant IoT Connector`** (`home-assistant-iot-connector`) | **连接器 (`agent-mcp` / `remote-mcp`)** | `1.0.1` | https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1 <br>(`asset_id: d263ef9674324b39832a5c91e286fe8c`) | 面向所有物理世界 IoT + openJiuwen Agent 场景，以**免安装在线 Streamable HTTP 远程 MCP**（直连 `http://47.110.151.209:8000/mcp`，零 Python 源码与本地依赖，一键即用）提供三大能力：① Tier-0 高危事件 `<5ms` 0 Token 绕过大模型直达；② Tier-1 日常传感规则快路径（真机实测省 99.7% Token）；③ 传感器离线与读数冻结双活性自检。 | **已升级 `v1.0.1`（`remote-mcp` 免安装版）提交审核**（通过官方 CLI + 服务端双校验，在线 `/mcp` 端点已公网实测通过） |
+| 2 | **Home Assistant IoT Connector** (`home-assistant-iot-connector`) | 连接器 (`agent-mcp` / `remote-mcp`) | `1.0.1` | [Home Assistant IoT Connector v1.0.1](https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1) <br>`asset_id: d263ef9674324b39832a5c91e286fe8c` | 通过 Streamable HTTP 提供事件分流、传感器离线与冻结检测、路由指标查询。客户端无需本地部署 MCP 服务。 | **✅ 已正式上架公开市场**（截至 2026-12-19，官网显示 2 次下载） |
 
-*(注：上述两项资产均由本队队长账号 **`@jisoocr7`** 发布，包内均署名 `Team BaiShiKeAn (BaiJiaAn)`；完整源码、单元测试与打包脚本均保存在本仓库 `ecosystem_assets/` 目录，且提交审核与发布成功的高清证据截图均已留存。)*
+两项资产均由团队账号 **`jisoocr7`** 发布，署名 `Team BaiShiKeAn (BaiJiaAn)`。源码及测试位于 `ecosystem_assets/`，打包脚本为 `scripts/package_ecosystem_assets.py`。
 
 ---
 
@@ -113,7 +91,7 @@
 }
 ```
 
-也可直接运行公网连通性与本地自动化测试验证：
+也可运行本地协议与路由测试：
 
 ```bash
 # 1. 验证 Streamable HTTP /mcp 端点握手、工具列表与三层路由（自动化测试）
@@ -153,11 +131,11 @@ async def demo():
             EscalationTier(3, "im_webhook", "儿子小李（飞书）", timeout_minutes=10),
             EscalationTier(4, "on_site", "社区网格员/邻居", timeout_minutes=0),
         ],
-        subject_reply="好着呢，今早起晚了",
+        subject_reply="我今天起晚了，好着呢",
     )
     decision = await run_confirm_then_escalate(req, session_id="demo-001")
-    print(decision.status, decision.notified_tiers, decision.baseline_feedback)
-    # 输出: RESOLVED_BY_SUBJECT [1] Subject confirmed safe; record temporary routine shift to prevent false alarms.
+    print(decision["status"], decision["notified_tiers"])
+    # 输出: RESOLVED_BY_SUBJECT [1]
 
 asyncio.run(demo())
 ```

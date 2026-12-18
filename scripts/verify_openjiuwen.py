@@ -32,43 +32,21 @@ async def run_workflow_checks() -> None:
 
     wf = build_morning_guard_workflow()
 
-    # Case A: Elder replies "我起晚了，好着呢" -> resolved at level 1 without disturbing child
-    res_a = await wf.invoke(
-        inputs={
-            "elder_name": "王奶奶",
-            "baseline_kettle_time": "06:50",
-            "check_time": "07:10",
-            "kettle_active": False,
-            "door_opened": False,
-            "phone_steps": 0,
-            "simulated_voice_reply": "我今天起晚了，好着呢",
-            "simulated_phone_answered": False,
-            "simulated_child_confirmed": False,
-        },
-        session=create_workflow_session(session_id="verify-case-a"),
-    )
-    assert res_a.state == WorkflowExecutionState.COMPLETED, f"Case A failed: {res_a}"
-    print("\n[2/3] openJiuwen Workflow Case A (本人回应，解除告警):")
-    print(json.dumps(res_a.result, ensure_ascii=False, indent=2))
-
-    # Case B: No reply & no answer -> escalates through all 4 tiers (07:10 -> 07:15 -> 07:18 -> 07:33)
-    res_b = await wf.invoke(
-        inputs={
-            "elder_name": "王奶奶",
-            "baseline_kettle_time": "06:50",
-            "check_time": "07:10",
-            "kettle_active": False,
-            "door_opened": False,
-            "phone_steps": 0,
-            "simulated_voice_reply": "",
-            "simulated_phone_answered": False,
-            "simulated_child_confirmed": False,
-        },
-        session=create_workflow_session(session_id="verify-case-b"),
-    )
-    assert res_b.state == WorkflowExecutionState.COMPLETED, f"Case B failed: {res_b}"
-    print("\n      openJiuwen Workflow Case B (未回应，逐级自动升级):")
-    print(json.dumps(res_b.result, ensure_ascii=False, indent=2))
+    cases = [
+        ({"reply":"我今天起晚了，好着呢"}, "RESOLVED_BY_ELDER"),
+        ({"reply":"我摔倒了，救命"}, "ESCALATED_AFTER_DISTRESS_REPLY"),
+        ({}, "WAITING_ELDER_REPLY"),
+        ({"action":"timeout","level":1}, "WAITING_PHONE_CONFIRM"),
+        ({"action":"timeout","level":2}, "WAITING_CHILD_CONFIRM"),
+        ({"action":"timeout","level":3}, "ESCALATED_TO_COMMUNITY"),
+    ]
+    for index, (observation, expected) in enumerate(cases):
+        result = await wf.invoke(inputs={"observation":observation},
+                                 session=create_workflow_session(session_id=f"verify-{index}"))
+        assert result.state == WorkflowExecutionState.COMPLETED
+        decision = result.result["output"]["decision"]
+        assert decision["status"] == expected, decision
+        print("[2/3]", json.dumps(decision))
 
 
 async def run_optional_llm_check() -> None:

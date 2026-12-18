@@ -12,8 +12,8 @@
 
 《百家安》的架构设计遵循四项确定性工程原则：
 1. **无摄像头、低成本、协议中立**：仅用 1 只 3C 强电成品 Wi-Fi 智能插座 + 百元级开源免焊 ESP32 节点（ESP32-C3 雷达/门磁/SOS 传感盒 + 开源小智 ESP32-S3 语音盒），基础全套物料成本约 ¥170–225，彻底摆脱高溢价专有网关。
-2. **倒金字塔三层确定性路由**：生命安全告警（CO/燃气/烟雾/SOS）`< 5 ms`、**0 LLM Token** 硬直达；常规传感心跳按事件驱动走规则快路径（真机实测省 99%+ Token）；仅将模糊语境、方言关怀与反诈情景研判交给 `openJiuwen` 多智能体。
-3. **Coyote Time（宽容缓冲窗）与尊严守护**：非致命异常坚持“先温和问老人本人 → 给足缓冲回应时间 → 无回应再按 L1→L4 逐级升级”，平安回复即刻撤警并写入作息基线，绝不直接惊扰子女或冻结老人账户。
+2. **倒金字塔三层确定性路由**：生命安全告警（CO/燃气/烟雾/SOS）`规则判定目标 < 5 ms`、**0 LLM Token** 硬直达；常规传感心跳按事件驱动走规则快路径（真机历史无需模型事件占比 99.7%）；仅将模糊语境、方言关怀与反诈情景研判交给 `openJiuwen` 多智能体。
+3. **Coyote Time（宽容缓冲窗）与尊严守护**：非致命异常坚持“先温和问老人本人 → 给足缓冲回应时间 → 无回应再按 L1→L4 逐级升级”，平安回复撤警并记录反馈，绝不直接惊扰子女或冻结老人账户。
 4. **Liveness（活性自检）与优雅降级（Graceful Degradation）**：严格区分“设备离线/读数冻结（`device_fault`）”与“老人失联”，大模型异常时降级至确定性本地兜底播报。
 
 ---
@@ -32,13 +32,13 @@ flowchart TB
 
     subgraph Hub["2. 确定性事件中枢（BaiJiaAnEventHub · 三层前置路由）"]
         API["FastAPI 统一入口<br/>POST /api/v1/events · 限流与配额护栏"]
-        T0["Tier-0 生命安全直达层<br/>< 5 ms · 0 Token · 绕过大模型"]
+        T0["Tier-0 生命安全直达层<br/>规则判定目标 < 5 ms · 0 Token · 绕过大模型"]
         T1["Tier-1 规则快路径与 Liveness 活性自检<br/>低功率 >=5W 识别 · 离线/卡死分流 device_fault"]
         T2["Tier-2 复杂异常分派口"]
     end
 
     subgraph Brain["3. openJiuwen 0.1.21 多智能体与记忆层"]
-        WF["openJiuwen Workflow (baijiaan_morning_guard)<br/>Start → BaselineRiskCheck → VoiceGreeting → EscalationDispatch → End"]
+        WF["openJiuwen Workflow (baijiaan_morning_guard)<br/>Start → EvidenceGate → Confirm → Dispatch → End"]
         PG["PromptInjectionGuard 安全护栏<br/>中英文越狱与诱导转账拦截"]
         AG["openJiuwen ReActAgent 协作集群<br/>SafetyAnalyst / EmpathySpeaker / ReplyClassifier / MoneyGuard / Companion"]
         MEM[("SQLite 长期记忆库<br/>画像 / 作息基线 / 情景反馈 / 脱敏拦截 / 权限开关")]
@@ -93,7 +93,7 @@ flowchart TB
 
 | 组件 / Agent 标识 | 类型与模型策略 | 核心职责 | 所在代码位置 |
 |---|---|---|---|
-| **`baijiaan_morning_guard`** | `openJiuwen Workflow`（`Start → BaselineRiskCheck → VoiceGreeting → EscalationDispatch → End`） | 确定性编排晨间异常核验、先问本人、遇险直跳与 L1→L4 逐级升级状态机，杜绝大模型跳步或漏通知。 | `src/baijiaan/agents/escalation_workflow.py` |
+| **`baijiaan_morning_guard`** | `openJiuwen Workflow`（`Start → EvidenceGate → Confirm → Dispatch → End`） | 确定性编排晨间异常核验、先问本人、遇险直跳与 L1→L4 逐级升级状态机，杜绝大模型跳步或漏通知。 | `src/baijiaan/agents/escalation_workflow.py` |
 | **`baijiaan_safety_analyst`** (`safety_analyst_agent`) | `openJiuwen ReActAgent`（推理模型 `qwen-plus`） | 结合个人作息基线、长期记忆与多源静默信号，输出结构化风险等级与是否启动音箱问候的建议。 | `src/baijiaan/agents/guardian_agents.py` |
 | **`baijiaan_empathy_speaker`** (`empathy_speaker_agent`) | `openJiuwen ReActAgent`（轻量快速模型） | 将系统告警转写为带方言温度（如河南话）、绝不说教、不提“监控/异常”的 35 字内语音问候。 | `src/baijiaan/agents/guardian_agents.py` |
 | **`baijiaan_reply_classifier`** (`elder_reply_classifier_agent`) | `openJiuwen ReActAgent` + `PromptInjectionGuard` | 解析老人自然语言回复，结构化提取 `is_safe`、`health_note`（身体不适信号）与 `baseline_note`（作息微调）。 | `src/baijiaan/agents/guardian_agents.py` |
@@ -112,18 +112,19 @@ sequenceDiagram
     participant Family as 老人音箱 / 飞书3人群 / Web
 
     Dev->>Hub: POST /api/v1/events (日常心跳)
-    Hub-->>Dev: Tier-1 规则快路径 (1ms, 0 Token)
-    Note over Hub: 若过 07:10 仍无烧水/开门/活动信号
-    Hub->>Mem: 读取个人基线与长期记忆
-    Hub->>AG: SafetyAnalystAgent 综合研判 + EmpathySpeakerAgent 生成方言问候
-    Hub->>WF: invoke(baijiaan_morning_guard, session)
-    WF->>Family: L1 音箱温和问候（Coyote Time 缓冲窗）
-    alt 老人回复“起晚了，好着呢”
-        Family->>Hub: POST /alerts/{id}/elder-reply
-        Hub->>AG: ReplyClassifierAgent (过 PromptInjectionGuard)
-        Hub->>Mem: 写回 baseline_note 微调基线，立即撤警
-    else 缓冲窗内无回应
-        WF->>Family: L2 老人手机外呼 → L3 飞书交互卡片通知子女 → L4 邻居/社区兜底
+    Hub-->>Dev: Tier-1 设备状态更新
+    Hub->>Mem: 读取家庭基线、活动历史及授权
+    Hub->>WF: 提交晨间检查 Observation
+    WF-->>Hub: 返回分级 Decision
+    alt 需要本人确认
+        Hub->>AG: 查询只读工具，研判后生成问候
+        Hub->>Family: L1 问候
+        Family->>Hub: 本人回应或等待到期
+        Hub->>WF: 提交回复分类或超时事件
+        WF-->>Hub: 撤警或推进一级
+        Hub->>Mem: 持久化状态及截止时间
+    else 明确求救
+        Hub->>Family: 紧急规则直接触发 L4
     end
 ```
 
@@ -138,7 +139,7 @@ sequenceDiagram
   2. `memories`：按 `profile`（称呼与沟通偏好）、`baseline`（作息与消费基线）、`health`（对话中捕捉的膝盖疼/没睡好等弱健康信号）、`feedback`（误报撤警反馈）四类沉淀情景记忆；
   3. `consents`：分模块授权开关（`basic_guard`、`money_guard`、`ai_greeting`、`child_share_summary_only`）。
 - **硬性隐私防线**：所有文本落库前强制经过 `scrub_forbidden_fields()` 正则脱敏，自动抹除 16–19 位银行卡号与验证码/密码；同时暴露 `GET/DELETE /api/v1/memory/{user_id}` 支持老人随时说“把这个忘了”删除单条记忆。
-- **工作流会话隔离**：每次触发 `openJiuwen Workflow` 均通过 `create_workflow_session(session_id=...)` 绑定独立会话与检查点状态，支持完整审计追踪。
+- **会话与恢复**　每次状态转换创建独立 Workflow Session。SQLite 的 `guard_state` 保存待处理告警与截止时间，`morning_activity` 保存有效晨间活动，`guard_check_day` 控制每日自动检查。
 
 ---
 
@@ -192,7 +193,7 @@ baijiaan-agent/
 │   ├── xiaomi_plug_bridge/            # 零依赖米家插座 3 直连云端桥接工具（已真机联调通过）
 │   └── esp32_c3_sensor_hub/           # 零依赖 ESP32-C3 一板三用固件（雷达+门磁+SOS 直连云端）
 ├── frontend/                          # baijiaanApi.js 前端公网联调轻量封装与速查说明
-├── ecosystem/ecosystem_report.md      # 生态使用与贡献正式报告（含已上架 Skill 与 3 个官方 Issue）
+├── ecosystem/ecosystem_report.md      # 生态使用与贡献正式报告（含已上架的 Skill、MCP 连接器与 3 个社区 Issue）
 ├── ecosystem_assets/                  # 贡献给 Agentic Hub 的 2 项独立通用生态资产源码与单测
 ├── docs/                              # architecture.md / technical_solution.md / deployment.md / api_contract_v1.md
 ├── scripts/                           # deploy_ecs.py / verify_public_cloud.py / smoke_test_backend.py 等
@@ -207,5 +208,5 @@ baijiaan-agent/
 |---|---|---|
 | `openjiuwen.core.workflow` (`Workflow`, `WorkflowCard`, `Start`, `End`, `WorkflowComponent`, `create_workflow_session`) | `src/baijiaan/agents/escalation_workflow.py` (`build_morning_guard_workflow`)；`src/baijiaan/hub/event_hub.py`；`ecosystem_assets/confirm-then-escalate-skill/scripts/escalation_engine.py` | 编排“先温和确认本人、再按 L1→L4 逐级升级”的确定性守护工作流，并封装为通用 Skill 上架官方 Agentic Hub。 |
 | `openjiuwen.core.single_agent` (`ReActAgent`, `ReActAgentConfig`, `AgentCard`) | `src/baijiaan/agents/guardian_agents.py` (`BaiJiaAnAgentBrain._get_agent` / `_invoke_agent`) | 驱动安全研判、方言沟通、回复解析、反诈劝阻与周报生成 5 个专职智能体，并结合 `PromptInjectionGuard` 与优雅降级兜底。 |
-| `openjiuwen.core.context_engine` (`ModelContext`) & `openjiuwen.core.session.node` (`Session`) | `src/baijiaan/agents/escalation_workflow.py` (`BaselineRiskCheckComponent` / `VoiceGreetingComponent` / `EscalationDispatchComponent`) | 在工作流各确定性节点间传递强类型上下文与会话状态。 |
-| `openJiuwen Agentic Hub` 生态标准（`skill` & `agent-mcp`） | `ecosystem_assets/confirm-then-escalate-skill/`（**已审核通过正式上架公开市场**）；`ecosystem_assets/home-assistant-iot-connector/` | 将本项目沉淀的“先确认后升级工作流”与“三层物联网接入连接器”解耦为跨行业可复用资产反哺社区。 |
+| `openjiuwen.core.context_engine` (`ModelContext`) & `openjiuwen.core.session.node` (`Session`) | `src/baijiaan/agents/escalation_workflow.py` (`EvidenceGate` / `Confirm` / `Dispatch`) | 在工作流各确定性节点间传递强类型上下文与会话状态。 |
+| `openJiuwen Agentic Hub` 生态标准（`skill` & `agent-mcp`） | `ecosystem_assets/confirm-then-escalate-skill/`、`ecosystem_assets/home-assistant-iot-connector/` | 分级守护 Skill v1.0.0 与 [Home Assistant IoT Connector v1.0.1](https://agentichub.openjiuwen.com/assets/d263ef9674324b39832a5c91e286fe8c?version=1.0.1) 均已在 Agentic Hub 公开上架。连接器通过 `remote-mcp` 提供事件路由、传感器自检和指标查询。 |

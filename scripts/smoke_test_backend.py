@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -17,9 +18,8 @@ from baijiaan.config import Settings, get_settings
 
 async def main() -> None:
     base = get_settings()
-    test_db = Path(__file__).resolve().parents[1] / "data" / "smoke_test_runtime.sqlite3"
-    if test_db.exists():
-        test_db.unlink()
+    tmp = tempfile.TemporaryDirectory()
+    test_db = Path(tmp.name) / "smoke.sqlite3"
 
     cfg = Settings(
         llm_provider=base.llm_provider,
@@ -28,6 +28,8 @@ async def main() -> None:
         llm_model_name=base.llm_model_name,
         llm_fast_model_name=base.llm_fast_model_name,
         mode="sim",
+        feishu_webhook_url="",
+        api_token="",
         db_path=test_db,
     )
     app = create_app(cfg)
@@ -131,8 +133,7 @@ async def main() -> None:
         print("[11] 事件中枢分流统计 ->", json.dumps(metrics, ensure_ascii=False))
         assert consent["money_guard"] is True and metrics["total_events"] >= 9
 
-    if test_db.exists():
-        test_db.unlink()
+    tmp.cleanup()
     print("\n✅ 百家安全量 FastAPI 后端 + 真实千问 openJiuwen 11 项端到端实测全部通过！")
 
 
