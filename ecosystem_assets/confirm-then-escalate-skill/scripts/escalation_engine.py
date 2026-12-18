@@ -4,6 +4,8 @@ Apache-2.0 License | Contributed by Team BaiShiKeAn (BaiJiaAn) to openJiuwen Age
 """
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -24,7 +26,6 @@ DEFAULT_SAFE_KEYWORDS: tuple[str, ...] = (
     "没事",
     "安全",
     "在呢",
-    "起晚",
     "正常",
     "ok",
     "fine",
@@ -85,36 +86,45 @@ class EscalationRequest:
         }
 
 
+_URGENT = re.compile(
+    r"(?:胸(?:口|前|部)?(?:有点|很|突然|好)?(?:闷|痛|疼|发紧)|透不过气|呼吸不过来|气喘不上|喘不[上过])"
+    r"|(?:站|爬|坐|起)(?:不起来|不起|不了|不来)|(?:动|走|说话)不了|无法(?:起身|站立|呼吸)"
+    r"|(?:跌|绊|滑)(?:了|到|倒|跤)|倒(?:在)?(?:地|床边)|被困|昏(?:过去|倒|迷)"
+    r"|(?:打|叫|拨|联系)(?:一下|个|辆)?(?:120|１２０|急救|救护车|医生|人来)"
+    r"|快(?:来|点)?(?:帮|救|叫)|帮帮(?:我|俺)|救(?:俺|咱)|求助|出血|流血"
+)
+_PREFIX = re.compile(r"^(?:我(?:这边)?|俺|咱|今天|今儿个?|身体|现在|都|一切|只是|就是|还|很|挺|蛮|非常|人)+")
+_CONTEXT = re.compile(r"^(?:刚(?:刚)?(?:起床|起身|起来)|起晚|睡晚|睡过头|睡懒觉|刚醒|在|放心吧?|别担心|莫担心|谢谢|都中|中)$")
+
+
 def is_distress(text: str, keywords=None) -> bool:
-    compact = "".join((text or "").casefold().split())
+    compact = re.sub(r"[\s，。！、,.!…\u200b]+", "", unicodedata.normalize("NFKC", text or "").casefold())
+    if _URGENT.search(compact):
+        return True
     return any(k.casefold() in compact for k in (keywords or DEFAULT_DISTRESS_KEYWORDS) if k)
 
 
 def safe_reply(text: str, keywords=None) -> bool:
-    import re
-    normalized = text.strip().casefold().rstrip("。！!. ")
-    if is_distress(text) or any(k in normalized for k in ("不", "别管", "?", "？", "难受", "但是", "可是", "危险", "疼", "痛")):
-        return False
-    # Parse whole statements with a bounded vocabulary. A substring like “好” in
-    # “好像” must never end a check-in. Unknown clauses leave the alert open.
-    if len(normalized) > 160:
+    """Require at least one complete positive clause. Unknown clauses keep the timer."""
+    normalized = unicodedata.normalize("NFKC",text).strip().casefold()
+    if len(normalized)>160 or is_distress(text) or re.search(r"[不?疼痛]|危险|难受|但是|可是|没说",normalized):
         return False
     phrases = {k.casefold() for k in (keywords or DEFAULT_SAFE_KEYWORDS) if k}
-    phrases.update(("好着呢", "很好", "挺好", "平安", "没事儿", "没问题", "我很好"))
-    fillers = ("我", "今天", "今儿", "身体", "现在", "都", "一切", "只是", "就是")
-    clauses = re.split(r"[，,。]+", normalized)
+    phrases.update(("好着","平安","报个平安","平安无事","没事儿","没问题","没得事","没啥事","好得很","好得很哩","安好"))
     confirmed = False
-    for clause in clauses:
+    for clause in re.split(r"[,。.!、；;]+",normalized):
         clause = clause.strip()
         if not clause:
             continue
-        for prefix in fillers:
-            clause = clause.removeprefix(prefix)
-        if confirmed and clause in ("有点咳嗽", "有点累", "有点困"):
+        clause = _PREFIX.sub("",clause).rstrip("的了啊呀呢哩嘞嘛咧啦")
+        if clause in phrases:
+            confirmed = True
+        elif _CONTEXT.fullmatch(clause):
             continue
-        if clause not in phrases and clause.rstrip("了啊呀呢") not in phrases:
+        elif confirmed and clause in ("有点咳嗽","有点累","有点困"):
+            continue
+        else:
             return False
-        confirmed = True
     return confirmed
 
 

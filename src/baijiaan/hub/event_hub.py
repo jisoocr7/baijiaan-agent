@@ -1,13 +1,14 @@
 """Self-built Event Hub for BaiJiaAn: rule pre-filter, urgent bypass, device self-check, and agent dispatch."""
 from __future__ import annotations
 
+import asyncio
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
 from baijiaan.agents.escalation_workflow import build_morning_guard_workflow
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
-from baijiaan.memory.store import BaiJiaAnMemoryStore
+from baijiaan.memory.store import BaiJiaAnMemoryStore, scrub_forbidden_fields
 from baijiaan.schemas.events import StandardEvent
 from baijiaan.schemas.models import (
     ActiveAlert,
@@ -147,7 +148,7 @@ class BaiJiaAnEventHub(MorningGuard):
         trace = AgentTrace(
             ts=self._now_hms(),
             stage=stage,
-            detail=detail,
+            detail=scrub_forbidden_fields(detail),
             route=route,
             model=model,
             latency_ms=latency_ms,
@@ -177,7 +178,7 @@ class BaiJiaAnEventHub(MorningGuard):
             devices=list(self._devices[user_id].values()),
             active_alert=self._alerts.get(user_id),
             agent_traces=list(reversed(self._traces[user_id][-20:])),
-            weekly_brief=self._weekly_brief.get(user_id),
+            weekly_brief=self._weekly_brief.get(user_id) if self.memory.get_consent(user_id).ai_greeting else None,
             consent=self.memory.get_consent(user_id),
             metrics=self.get_metrics(),
         )
@@ -215,6 +216,8 @@ class BaiJiaAnEventHub(MorningGuard):
 
         if event.type == "door_open":
             dev = devices["front_door_01"]
+            dev.self_check_ok = True
+            dev.self_check_note = "门磁状态正常"
             is_open = bool(payload.get("is_open", True))
             dev.online = True
             dev.last_seen = now
@@ -247,13 +250,22 @@ class BaiJiaAnEventHub(MorningGuard):
             if current and not current.simulated and not current.resolved:
                 return EventResponse(event_id=event.event_id, route="rule_fast_path", ok=False,
                                      active_alert=current, summary="已有真实待处理事件")
+        if not demo and event.type in ("power", "door_open", "presence"):
+            ts = event.ts if event.ts.tzinfo else event.ts.replace(tzinfo=timezone.utc)
+            stamp = ts.timestamp()
+            last = self._samples[event.user_id].get(event.type)
+            # A corrected server clock must not keep all fresh samples locked out.
+            now = self.clock()
+            if not -5 <= now - stamp <= 300 or (last and stamp < last[0] <= now + 5):
+                return EventResponse(event_id=event.event_id, route="rule_fast_path", ok=False,
+                                     summary="已忽略过期、乱序或超前的采样")
         dev = self._update_device_from_event(event)
         # ------------------------------------------------------------------
         # Tier 0: Life-safety emergency -> BYPASS LLM for sub-second response
         # ------------------------------------------------------------------
         if event.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button"):
             self.metrics["urgent_bypass_llm"] += 1
-            room = event.payload.get("room", "厨房")
+            room = scrub_forbidden_fields(str(event.payload.get("room", "厨房"))[:64])
             alarm_label = {
                 "co_alarm": "一氧化碳浓度超标",
                 "gas_alarm": "燃气泄漏报警",
@@ -291,17 +303,27 @@ class BaiJiaAnEventHub(MorningGuard):
                 latency_ms=round((time.perf_counter()-started)*1000),
             )
             traces.append(t1)
-            if not demo:
-                self.persist_alert(event.user_id, alert, traces)
-            feishu_sent = False
-            if self._on_notify_child:
-                fs_res = await self._on_notify_child(alert, voice_msg)
-                feishu_sent = bool((fs_res or {}).get("sent", False))
-            await self._broadcast(
+            # Deliver the local alert without waiting for an external HTTP notification.
+            broadcast = self._broadcast(
                 event.user_id,
                 "emergency_alert",
-                {"alert": alert.model_dump(), "voice_tts_text": voice_msg, "trace": t1.model_dump(), "feishu_notified": feishu_sent},
+                {"alert": alert.model_dump(), "voice_tts_text": voice_msg, "trace": t1.model_dump(), "feishu_notified": False},
             )
+            # Start the WebSocket send first. Persist even on cancellation, never
+            # overwrite a newer emergency if another event arrived in this turn.
+            push = asyncio.create_task(broadcast)
+            try:
+                await asyncio.sleep(0)
+            finally:
+                if not demo and self._alerts.get(event.user_id) is alert:
+                    self.persist_alert(event.user_id, alert, traces)
+            jobs = [push]
+            if self._on_notify_child:
+                jobs.append(self._on_notify_child(alert, voice_msg))
+            delivery = await asyncio.gather(*jobs, return_exceptions=True)
+            feishu_sent = bool(len(delivery) > 1 and isinstance(delivery[1], dict) and delivery[1].get("sent"))
+            if any(isinstance(value, Exception) for value in delivery):
+                traces.append(self._add_trace(event.user_id, "通知异常", "部分提醒通道不可用，保留紧急告警"))
             return EventResponse(
                 event_id=event.event_id,
                 route="urgent_bypass_llm",
@@ -387,10 +409,17 @@ class BaiJiaAnEventHub(MorningGuard):
                 f"涉及金额约 {event.payload.get('amount', 8800)} 元（{event.payload.get('merchant_category', '私域养生直播间')}）"
             )
             untrusted = str(event.payload.get("raw_sms_hint", ""))
+            desc = scrub_forbidden_fields(desc)
             mem_ctx = self.memory.memory_context_text(event.user_id)
             res = await self.brain.analyze_money_risk(profile, desc, mem_ctx, untrusted_text=untrusted)
             if res.guardrail_flagged:
+                desc = "风险信息已隔离，请与家人核实。"
                 self.metrics["guardrail_blocked"] += 1
+            consent = self.memory.get_consent(event.user_id)
+            if not consent.money_guard:
+                return EventResponse(event_id=event.event_id, route="rule_fast_path", summary="钱袋子守护授权已关闭")
+            if consent.child_share_summary_only:
+                desc = "已识别可疑资金风险，请与家人核实。"
             trace_detail = (
                 f"安全护栏已强制拦截恶意提示注入（{res.guardrail_reason}），禁止执行未授权操作并安全提醒老人。"
                 if res.guardrail_flagged
@@ -431,12 +460,17 @@ class BaiJiaAnEventHub(MorningGuard):
                 ],
             )
             current = self._alerts.get(event.user_id)
+            if current and not current.resolved and current.category in ("emergency", "sos") and not current.simulated:
+                return EventResponse(
+                    event_id=event.event_id, route="guardrail_blocked" if res.guardrail_flagged else "openjiuwen_agent",
+                    summary="紧急告警处理中，已保留原有告警", active_alert=current, traces=traces
+                )
             if not current or current.resolved or current.category == "scam_risk" or current.simulated:
                 self._alerts[event.user_id] = alert
                 self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = "中立第三方防诈温和提醒"
             feishu_sent = False
             if self._on_notify_child:
-                fs_res = await self._on_notify_child(alert, res.text)
+                fs_res = await self._on_notify_child(alert, "" if consent.child_share_summary_only else res.text)
                 feishu_sent = bool((fs_res or {}).get("sent", False))
             await self._broadcast(
                 event.user_id,
@@ -587,18 +621,21 @@ class BaiJiaAnEventHub(MorningGuard):
             return last_resp.model_dump()
 
         if scenario_id == "daily_greeting_report":
+            if not self.memory.get_consent(user_id).ai_greeting:
+                return {"ok": False, "message": "AI 问安授权已关闭"}
             self.metrics["total_events"] += 1
             self.metrics["openjiuwen_agent"] += 1
-            chat_sample = "音箱问候：“王奶奶今天天气转凉，身子骨还舒坦不？” 老人回：“都挺好，就是这两天变天膝盖有点酸疼，别跟娃说免得他操心。”"
-            self.memory.add_memory(user_id, "health", "今日 AI 问安提取健康信号：变天时膝盖有点酸疼（报喜不报忧）。")
-            mem_ctx = self.memory.memory_context_text(user_id)
+            chat_sample = "已完成本次问安，老人回应平安。仅提醒子女联系家人，不推断健康状况。"
+            mem_ctx = "仅生成问安摘要，不披露个人对话和健康细节。"
             brief_res = await self.brain.generate_weekly_brief(profile, mem_ctx, chat_sample)
+            if not self.memory.get_consent(user_id).ai_greeting:
+                return {"ok": False, "message": "AI 问安授权已关闭"}
             self._weekly_brief[user_id] = brief_res.text
-            tts_text = "王奶奶，变天注意给膝盖保暖，贴膏药记得别贴太久呀！"
+            tts_text = "谢谢您报平安，祝您今天过得愉快！"
             trace = self._add_trace(
                 user_id,
                 "openJiuwen · AI 问安陪伴 Agent",
-                f"提取健康信号并生成每周平安简报：{brief_res.text}",
+                f"根据授权生成每周平安简报：{brief_res.text}",
                 route="openjiuwen_agent",
                 model=brief_res.model,
                 latency_ms=brief_res.latency_ms,
@@ -664,7 +701,7 @@ class BaiJiaAnEventHub(MorningGuard):
             },
             {
                 "scenario_id": "daily_greeting_report",
-                "title": "AI 问安提取健康记忆 + 生成每周平安简报",
+                "title": "AI 问安 + 生成每周平安简报",
                 "badge": "长期记忆 · 温情陪伴",
                 "route_type": "openjiuwen_agent",
                 "description": "从日常问候中提取「变天膝盖酸疼」写入 SQLite 长期记忆，并生成温暖周报提醒子女亲自致电。",
@@ -681,14 +718,26 @@ class BaiJiaAnEventHub(MorningGuard):
     def get_weekly_report(self, user_id: str = "elder_001") -> dict[str, Any]:
         self._ensure_user(user_id)
         memories = self.memory.list_memories(user_id)
-        health_notes = [m.model_dump() for m in memories if m.category == "health"]
+        consent = self.memory.get_consent(user_id)
+        if not consent.ai_greeting:
+            return {"user_id": user_id, "weekly_brief": None, "health_memories": [], "total_memories": 0}
+        health_notes = [] if consent.child_share_summary_only else [
+            m.model_dump() for m in memories if m.category == "health"
+        ]
         return {
             "user_id": user_id,
             "weekly_brief": self._weekly_brief.get(user_id)
-            or "本周王奶奶作息总体平稳，点击触发「AI 问安」可实时生成最新一周平安简报。",
+            or "暂无简报，点击触发「AI 问安」可实时生成最新一周平安简报。",
             "health_memories": health_notes,
             "total_memories": len(memories),
         }
+
+    def expire_demo(self, uid):
+        self.memory.expire_demo(uid)
+        self._cancel(uid)
+        for data in (self._devices,self._alerts,self._traces,self._weekly_brief,self._routers,
+                     self._demo_routers,self._activity,self._samples,self._checked,self._locks):
+            data.pop(uid, None)
 
     def reset_demo_state(self, user_id: str = "elder_001") -> dict[str, Any]:
         """Reset transient demo alerts/devices cleanly for repeated filming or judge runs."""

@@ -121,11 +121,14 @@ class MorningGuard:
         verdict = (self._demo_routers if demo else self._routers)[uid].route(
             _IoTEvent(uid, dev.device_id, event.source, event.type, payload)
         )
+        if payload.get("online") is False or str(payload.get("state", "")).strip().lower() in {"offline","unavailable","unknown"}:
+            dev.online = False
+            dev.last_value = "离线 / 信号不可用"
         if event.type == "presence" and not verdict["device_health_ok"]:
             dev.self_check_note = "雷达离线或读数冻结，疑似假在线（device_fault）"
         if not verdict["device_health_ok"]:
             dev.self_check_ok = False
-            if dev.online and event.type != "presence":
+            if event.type == "door_open" or (dev.online and event.type != "presence"):
                 dev.self_check_note = "device_fault：设备离线或读数冻结"
         if demo:
             return False

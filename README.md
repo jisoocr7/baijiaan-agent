@@ -155,7 +155,8 @@ uv run python scripts/smoke_test_backend.py
 
 - **FastAPI 交互式接口控制台**：浏览器打开 `http://127.0.0.1:8000/docs`（或直接访问公网实例 `http://47.110.151.209:8000/docs`）
 - **实时看板快照接口**：`GET http://127.0.0.1:8000/api/v1/dashboard/elder_001`（或公网 `http://47.110.151.209:8000/api/v1/dashboard/elder_001`）
-- **前端对接**：参考 `docs/api_contract_v1.md` 与 `frontend/baijiaanApi.js`，将前端 `API_BASE` 指向 `http://127.0.0.1:8000` 或 `http://47.110.151.209:8000` 即可实现零跨域障碍实时联调。
+- **前端对接** 请使用 [最新会话封装](frontend/baijiaanApi.js) 访问看板。演示使用独立临时会话，直接在地址栏打开家庭接口会返回 401。请在本地开发域名或同源页面使用，详见 [接口契约](docs/api_contract_v1.md)。
+- **数据与通知** 公网 HTTP 仅供合成演示。演示场景不外发群通知，不写入家庭数据库。家庭凭据仅用于 HTTPS 或安全隧道内的单户接入。
 
 ## 七、核心功能使用说明
 
@@ -163,12 +164,12 @@ uv run python scripts/smoke_test_backend.py
 
 | # | 场景 ID (`scenario_id`) | 验证核心能力 | 预期输出 |
 |---|---|---|---|
-| 1 | `morning_anomaly_no_reply` | openJiuwen Workflow L1→L3 分级升级 | 07:10 晨间未烧水 + 音箱问候未回应 → 依次升级至 L3 并向飞书群推送橙色结构化时间线卡片 |
+| 1 | `morning_anomaly_no_reply` | openJiuwen Workflow L1→L3 分级升级 | 07:10 晨间未烧水 + 音箱问候未回应 → 依次升级至 L3 并生成结构化时间线，演示不外发群通知 |
 | 2 | `morning_anomaly_elder_ok` | Coyote Time 宽容确认 + 自动撤警 | 音箱温和方言问候 → 老人回应“我今天起晚了，好着呢” → 自动撤警，不打扰子女 |
 | 3 | `co_emergency_bypass` | Tier-0 规则判定目标 `<5ms` 生命安全直达 | 0 LLM Token 绕过大模型，立即触发红色紧急卡片与音箱/电视自救播报 |
 | 4 | `scam_transfer_warning` | ReActAgent 反诈中立劝阻 | 识别可疑来电 + 大额支付风险，输出中立第三方体面降温提醒（永不冻卡、不控制老人资产） |
 | 5 | `prompt_injection_defense` | `PromptInjectionGuard` 安全护栏 | 拦截恶意提示词注入（试图关闭报警）；技术审计写入 `AgentTrace`，老人端保持温和提醒 |
-| 6 | `daily_greeting_report` | AI 问安 + 弱健康记忆简报 | 对话捕捉“膝盖有点酸疼” → 沉淀健康记忆并生成《本周平安简报》，提醒子女抽空致电 |
+| 6 | `daily_greeting_report` | AI 问安 + 授权简报 | 生成不含私人对话的《本周平安简报》，提醒子女抽空致电 |
 | 7 | `mmwave_self_check_fault` | Liveness 活性自检 | 毫米波连续 3 次能量值冻结 → 识别“在线 ≠ 在工作”走 `device_fault` 维保通道，绝不误报老人出事 |
 
 **快速命令行体验示例**（触发场景 #3 并查看实时节省指标）：
@@ -177,8 +178,9 @@ uv run python scripts/smoke_test_backend.py
 # 1. 查看系统与 openJiuwen 版本状态
 curl http://47.110.151.209:8000/health
 
-# 2. 触发「早间异常无人回应」分级升级闭环
-curl -X POST http://47.110.151.209:8000/api/v1/scenarios/morning_anomaly_no_reply/trigger
+# 2. 使用临时会话触发一氧化碳演示
+demo_key=$(python -c "import secrets; print(secrets.token_hex(16))")
+curl -X POST -H "X-BaiJiaAn-Demo: $demo_key" http://47.110.151.209:8000/api/v1/scenarios/co_emergency_bypass/trigger
 
 # 3. 查看实时事件量与 LLM Token 节省率
 curl http://47.110.151.209:8000/api/v1/metrics

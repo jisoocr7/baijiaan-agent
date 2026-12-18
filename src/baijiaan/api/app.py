@@ -1,18 +1,25 @@
 """FastAPI backend for BaiJiaAn aligned 1:1 with docs/api_contract_v1.md."""
+
 from __future__ import annotations
 
+import asyncio
+import secrets
+import time
+from dataclasses import replace
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 import openjiuwen
 from fastapi import (
     FastAPI,
-    Header,
     HTTPException,
     Request,
     WebSocket,
     WebSocketDisconnect,
 )
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from baijiaan.api.access import BoundedRequests, HOME, LOCAL_ORIGIN, household, permitted_origin
 from fastapi.middleware.cors import CORSMiddleware
 
 from baijiaan.adapters.feishu import FeishuNotifier, is_verification_user
@@ -42,19 +49,21 @@ class WebSocketManager:
         self._connections: dict[str, set[WebSocket]] = {}
 
     async def connect(self, user_id: str, ws: WebSocket) -> None:
-        await ws.accept()
         self._connections.setdefault(user_id, set()).add(ws)
 
     def disconnect(self, user_id: str, ws: WebSocket) -> None:
         conns = self._connections.get(user_id)
         if conns and ws in conns:
             conns.remove(ws)
+            if not conns:
+                self._connections.pop(user_id, None)
 
     async def broadcast(self, user_id: str, message: dict[str, Any]) -> None:
         conns = list(self._connections.get(user_id, ()))
         for ws in conns:
             try:
-                await ws.send_json(message)
+                async with asyncio.timeout(1):
+                    await ws.send_json(message)
             except Exception:
                 self.disconnect(user_id, ws)
 
@@ -62,6 +71,7 @@ class WebSocketManager:
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     cfg = settings or get_settings()
     ws_manager = WebSocketManager()
+    legacy_plug = "verify_" + secrets.token_hex(16)
     memory_store = BaiJiaAnMemoryStore(cfg.db_path)
     agent_brain = BaiJiaAnAgentBrain(cfg)
     feishu = FeishuNotifier(cfg.feishu_webhook_url)
@@ -76,6 +86,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         on_notify_child=feishu.notify,
     )
 
+    silent = FeishuNotifier("")
+    demo = BaiJiaAnEventHub(
+        memory_store=BaiJiaAnMemoryStore(None),
+        agent_brain=BaiJiaAnAgentBrain(
+            replace(cfg, mode="sim", api_token="", feishu_webhook_url="", ha_access_token="")
+        ),
+        on_broadcast=ws_manager.broadcast,
+        on_notify_child=silent.notify,
+    )
+    sessions = {}
+    home_quota = PublicQuotaGuard(cfg.per_min_rate_limit, cfg.daily_llm_cap)
+
+    def channel(uid):
+        return hub if uid == HOME else demo
+
     @asynccontextmanager
     async def lifespan(app):
         hub.restore()
@@ -83,6 +108,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             yield
         finally:
             await hub.close()
+            await demo.close()
+            demo.memory.close()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -91,11 +118,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         version="0.1.0",
     )
 
+    app.add_middleware(BoundedRequests)
     # Enable CORS for 3-city cross-origin frontend development & online judge demo
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origin_regex=LOCAL_ORIGIN,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["Mcp-Session-Id"],
@@ -104,30 +132,53 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # Mount standards-compliant Streamable HTTP MCP endpoint (/mcp) for Agentic Hub remote-mcp connector
     app.include_router(create_mcp_router())
 
-    def _verify_token(token: Optional[str]) -> None:
-        if cfg.api_token and token != cfg.api_token:
-            raise HTTPException(status_code=401, detail="Invalid X-BaiJiaAn-Token")
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        # Validation errors may otherwise echo private input, including raw texts.
+        return JSONResponse(
+            {"detail": [{"loc": e["loc"], "type": e["type"]} for e in exc.errors()]}, status_code=422
+        )
+
+    @app.middleware("http")
+    async def private_response(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     def _client_ip(request: Request) -> str:
-        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        if fwd:
-            return fwd
         return request.client.host if request.client else "unknown"
 
-    def _enforce_rate(request: Request, uses_llm: bool = False) -> None:
-        allowed, retry_after = quota_guard.check_ip_rate(_client_ip(request))
+    def _enforce_rate(request: Request, uses_llm: bool = False, *, home=False) -> None:
+        guard = home_quota if home else quota_guard
+        allowed, retry_after = guard.check_ip_rate(_client_ip(request))
         if not allowed:
             raise HTTPException(
                 status_code=429,
                 detail=f"请求过于频繁，请 {retry_after} 秒后再试（保护云端模型额度）。",
             )
         if uses_llm:
-            ok_day, info = quota_guard.check_and_consume_llm()
+            ok_day, info = guard.check_and_consume_llm()
             if not ok_day:
                 raise HTTPException(
                     status_code=429,
                     detail=f"今日云端演示大模型调用已达安全上限（{info['used']}/{info['cap']}），明日自动重置。",
                 )
+
+    def authorize(request, user_id, *, demo_only=False, demo_key=None):
+        uid = household(request, user_id, cfg, demo_only=demo_only, demo_key=demo_key)
+        if uid != HOME:
+            now = time.monotonic()
+            if uid not in sessions:
+                _enforce_rate(request)
+            for old, stamp in list(sessions.items()):
+                if now - stamp > 7200 and old not in ws_manager._connections:
+                    demo.expire_demo(old)
+                    sessions.pop(old)
+            if uid not in sessions and len(sessions) >= 512:
+                raise HTTPException(429, "Public session limit")
+            sessions[uid] = now
+        return uid
 
     @app.get("/")
     async def root() -> dict[str, Any]:
@@ -165,32 +216,67 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {"ok": True, "scenarios": hub.list_scenarios()}
 
     @app.get("/api/v1/dashboard/{user_id}", response_model=DashboardSnapshot)
-    async def get_dashboard(user_id: str = "elder_001") -> DashboardSnapshot:
-        return hub.get_snapshot(user_id)
+    async def get_dashboard(request: Request, user_id: str = "elder_001") -> DashboardSnapshot:
+        user_id = authorize(request, user_id)
+        return channel(user_id).get_snapshot(user_id)
 
     @app.get("/api/v1/weekly-report/{user_id}")
-    async def get_weekly_report(user_id: str = "elder_001") -> dict[str, Any]:
-        return hub.get_weekly_report(user_id)
+    async def get_weekly_report(request: Request, user_id: str = "elder_001") -> dict[str, Any]:
+        user_id = authorize(request, user_id)
+        return channel(user_id).get_weekly_report(user_id)
 
     @app.post("/api/v1/events", response_model=EventResponse)
     async def ingest_event(
         request: Request,
         req: EventIngestRequest,
-        x_baijiaan_token: Optional[str] = Header(default=None),
     ) -> EventResponse:
-        _verify_token(x_baijiaan_token)
+        # Compatibility with already-installed sim bridges. Never map unsigned samples
+        # to a family or paired demo, even if the caller labels them as hardware.
+        if (
+            cfg.mode == "sim"
+            and not cfg.api_token
+            and req.user_id == HOME
+            and req.type == "power"
+            and req.source == "ha.smart_plug"
+            and "X-BaiJiaAn-Token" not in request.headers
+            and "X-BaiJiaAn-Demo" not in request.headers
+        ):
+            req.user_id = legacy_plug
+            req.payload["is_real_hardware"] = False
+        else:
+            req.user_id = authorize(request, req.user_id)
+        if req.user_id == HOME and "simulated_voice_reply" in req.payload:
+            raise HTTPException(403, "Simulation disabled for home")
         # Routine sensor heartbeats & life-safety bypasses do NOT consume LLM quota
-        uses_llm = req.type not in ("power", "door_open", "presence", "co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")
-        if not (cfg.api_token and req.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")):
-            _enforce_rate(request, uses_llm=uses_llm)
-        return await hub.ingest_event(req.to_standard_event())
+        uses_llm = req.type not in (
+            "power",
+            "door_open",
+            "presence",
+            "co_alarm",
+            "gas_alarm",
+            "smoke_alarm",
+            "voice_sos",
+            "sos_button",
+        )
+        if not (
+            req.user_id == HOME
+            and req.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")
+        ):
+            _enforce_rate(request, uses_llm=uses_llm, home=req.user_id == HOME)
+        result = await channel(req.user_id).ingest_event(req.to_standard_event())
+        if req.user_id == legacy_plug:
+            result.summary = "未配对插座，仅在隔离区接收。" + result.summary
+        return result
 
     @app.post("/api/v1/scenarios/{scenario_id}/trigger")
-    async def trigger_scenario(request: Request, scenario_id: str, user_id: str = "elder_001") -> dict[str, Any]:
+    async def trigger_scenario(
+        request: Request, scenario_id: str, user_id: str = "elder_001"
+    ) -> dict[str, Any]:
+        user_id = authorize(request, user_id, demo_only=True)
         uses_llm = scenario_id not in ("co_emergency_bypass", "mmwave_self_check_fault")
         _enforce_rate(request, uses_llm=uses_llm)
         try:
-            return await hub.trigger_preset_scenario(scenario_id, user_id=user_id)
+            return await demo.trigger_preset_scenario(scenario_id, user_id=user_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -201,32 +287,46 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         req: ElderReplyRequest,
         user_id: str = "elder_001",
     ) -> dict[str, Any]:
-        if not is_distress(req.reply_text):
-            _enforce_rate(request, uses_llm=True)
-        return await hub.handle_elder_reply(alert_id, req, user_id=user_id)
+        user_id = authorize(request, user_id)
+        if user_id == HOME and alert_id == "latest" and not is_distress(req.reply_text):
+            raise HTTPException(409, "Specific alert identifier required")
+        if user_id != HOME or not is_distress(req.reply_text):
+            _enforce_rate(request, uses_llm=not is_distress(req.reply_text), home=user_id == HOME)
+        return await channel(user_id).handle_elder_reply(alert_id, req, user_id=user_id)
 
     @app.post("/api/v1/alerts/{alert_id}/child-action")
-    async def child_action(alert_id: str, req: ChildActionRequest, user_id: str = "elder_001") -> dict[str, Any]:
-        return await hub.handle_child_action(alert_id, req, user_id=user_id)
+    async def child_action(
+        request: Request, alert_id: str, req: ChildActionRequest, user_id: str = "elder_001"
+    ) -> dict[str, Any]:
+        user_id = authorize(request, user_id)
+        if user_id == HOME and alert_id == "latest":
+            raise HTTPException(409, "Specific alert identifier required")
+        return await channel(user_id).handle_child_action(alert_id, req, user_id=user_id)
 
     @app.post("/api/v1/demo/reset")
-    async def reset_demo(user_id: str = "elder_001") -> dict[str, Any]:
-        return hub.reset_demo_state(user_id=user_id)
+    async def reset_demo(request: Request, user_id: str = "elder_001") -> dict[str, Any]:
+        user_id = authorize(request, user_id, demo_only=True)
+        return demo.reset_demo_state(user_id=user_id)
 
     @app.get("/api/v1/memory/{user_id}", response_model=list[MemoryItem])
-    async def list_memories(user_id: str = "elder_001") -> list[MemoryItem]:
-        return memory_store.list_memories(user_id)
+    async def list_memories(request: Request, user_id: str = "elder_001") -> list[MemoryItem]:
+        user_id = authorize(request, user_id)
+        return channel(user_id).memory.list_memories(user_id)
 
     @app.delete("/api/v1/memory/{user_id}/{mem_id}")
-    async def delete_memory(user_id: str, mem_id: str) -> dict[str, Any]:
-        deleted = memory_store.delete_memory(user_id, mem_id)
+    async def delete_memory(request: Request, user_id: str, mem_id: str) -> dict[str, Any]:
+        user_id = authorize(request, user_id)
+        deleted = channel(user_id).memory.delete_memory(user_id, mem_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="Memory item not found")
         return {"ok": True, "deleted_mem_id": mem_id}
 
     @app.patch("/api/v1/consent/{user_id}", response_model=ConsentConfig)
-    async def update_consent(user_id: str, req: ConsentUpdateRequest) -> ConsentConfig:
-        return memory_store.update_consent(
+    async def update_consent(request: Request, user_id: str, req: ConsentUpdateRequest) -> ConsentConfig:
+        user_id = authorize(request, user_id)
+        if req.ai_greeting is False:
+            channel(user_id)._weekly_brief.pop(user_id, None)
+        return channel(user_id).memory.update_consent(
             user_id=user_id,
             basic_guard=req.basic_guard,
             money_guard=req.money_guard,
@@ -236,16 +336,37 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/v1/metrics")
     async def get_metrics() -> dict[str, Any]:
-        return {**hub.get_metrics(), "quota": quota_guard.snapshot(), "verification_suppressed": feishu.suppressed}
+        return {
+            **demo.get_metrics(),
+            "quota": quota_guard.snapshot(),
+            "verification_suppressed": silent.suppressed,
+        }
 
     @app.websocket("/ws/events/{user_id}")
     async def websocket_events(ws: WebSocket, user_id: str = "elder_001") -> None:
-        await ws_manager.connect(user_id, ws)
+        if not permitted_origin(ws.headers.get("origin"), ws.headers.get("host", "")):
+            await ws.close(code=1008)
+            return
         try:
-            await ws.send_json({"kind": "snapshot", "data": hub.get_snapshot(user_id).model_dump()})
+            key = None
+            browser = "bja.demo.v1" in ws.scope.get("subprotocols", [])
+            if browser:
+                await ws.accept(subprotocol="bja.demo.v1")
+                key = await asyncio.wait_for(ws.receive_text(), timeout=5)
+            user_id = authorize(ws, user_id, demo_key=key)
+            if not browser:
+                await ws.accept()
+            await ws_manager.connect(user_id, ws)
+            await ws.send_json(
+                {"kind": "snapshot", "data": channel(user_id).get_snapshot(user_id).model_dump()}
+            )
             while True:
                 await ws.receive_text()
+        except (TimeoutError, HTTPException, KeyError):
+            await ws.close(code=1008)
         except WebSocketDisconnect:
+            pass
+        finally:
             ws_manager.disconnect(user_id, ws)
 
     return app

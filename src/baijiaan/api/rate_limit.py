@@ -25,6 +25,10 @@ class PublicQuotaGuard:
     def check_ip_rate(self, client_ip: str) -> tuple[bool, int]:
         """Return (allowed, retry_after_sec)."""
         now = time.monotonic()
+        if client_ip not in self._ip_hits and len(self._ip_hits) >= 8192:
+            self._ip_hits = defaultdict(deque, {ip:q for ip,q in self._ip_hits.items() if q and q[-1]>=now-60})
+            if len(self._ip_hits) >= 8192:
+                return False, 60
         q = self._ip_hits[client_ip]
         cutoff = now - 60.0
         while q and q[0] < cutoff:

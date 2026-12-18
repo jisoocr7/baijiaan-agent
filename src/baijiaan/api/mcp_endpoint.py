@@ -10,6 +10,8 @@ Apache-2.0 License | Team BaiShiKeAn (BaiJiaAn)
 from __future__ import annotations
 
 import json
+import math
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -51,6 +53,8 @@ class _FrozenSensorSelfCheck:
         self._history: dict[str, list[float]] = {}
 
     def record_and_check(self, device_id: str, value: float) -> tuple[bool, str]:
+        if device_id not in self._history and len(self._history) >= 2048:
+            self._history.pop(next(iter(self._history)))
         hist = self._history.setdefault(device_id, [])
         hist.append(float(value))
         hist[:] = hist[-(self.freeze_window + 1) :]
@@ -258,6 +262,11 @@ def create_mcp_router(router_engine: RemoteIoTRouter | None = None) -> APIRouter
                     payload = parsed
                 except json.JSONDecodeError as exc:
                     return {"error": f"Invalid payload_json: {exc}"}, True
+            for key in ("energy", "temperature_c", "humidity_pct", "power_w"):
+                if key in payload:
+                    value = payload[key]
+                    if type(value) not in (int, float) or abs(value) > 1e12 or not math.isfinite(value):
+                        return {"error": "Invalid numeric measurement"}, True
             evt = _IoTEvent(
                 subject_id=str(arguments["subject_id"]),
                 device_id=str(arguments["device_id"]),
@@ -280,6 +289,8 @@ def create_mcp_router(router_engine: RemoteIoTRouter | None = None) -> APIRouter
                 }, False
             try:
                 val = float(arguments["numeric_value"])
+                if not math.isfinite(val) or isinstance(arguments["numeric_value"], bool):
+                    raise ValueError()
             except (TypeError, ValueError):
                 return {"error": "numeric_value must be a number"}, True
             healthy, note = engine.self_check.record_and_check(str(device_id), val)
@@ -343,7 +354,11 @@ def create_mcp_router(router_engine: RemoteIoTRouter | None = None) -> APIRouter
             tool_args = params.get("arguments") or {}
             if not isinstance(tool_args, dict):
                 return _jsonrpc_error(req_id, -32602, "tools/call arguments must be an object")
-            result, is_err = _call_tool(tool_name, tool_args)
+            try:
+                result, is_err = _call_tool(tool_name, tool_args)
+                json.dumps(result, allow_nan=False)
+            except (OverflowError, ValueError, RecursionError):
+                return _jsonrpc_error(req_id, -32602, "Invalid tool arguments")
             return _jsonrpc_result(
                 req_id,
                 {
@@ -359,13 +374,18 @@ def create_mcp_router(router_engine: RemoteIoTRouter | None = None) -> APIRouter
     async def mcp_post(request: Request) -> Response:
         try:
             body = await request.json()
+            json.dumps(body, allow_nan=False)
         except Exception:
             return JSONResponse(_jsonrpc_error(None, -32700, "Parse error: invalid JSON"), status_code=400)
 
         session_id = request.headers.get("mcp-session-id") or uuid.uuid4().hex
+        if not re.fullmatch(r"[!-~]{1,128}", session_id):
+            return JSONResponse(_jsonrpc_error(None, -32600, "Invalid session"), status_code=400)
         headers = {"Mcp-Session-Id": session_id}
 
         if isinstance(body, list):
+            if len(body) > 32:
+                return JSONResponse(_jsonrpc_error(None, -32600, "Batch limit is 32"), status_code=413)
             if not body:
                 return JSONResponse(_jsonrpc_error(None, -32600, "Empty batch request"), status_code=400)
             responses = [resp for item in body if (resp := _handle_one(item)) is not None]

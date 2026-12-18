@@ -11,6 +11,7 @@ import asyncio
 import json
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,7 @@ from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 
 from baijiaan.config import Settings, get_settings
 from baijiaan.schemas.models import ElderProfile
+from baijiaan.memory.store import scrub_forbidden_fields
 
 from .evidence import TOOLS
 from .skill.escalation_engine import safe_reply
@@ -48,8 +50,10 @@ class PromptInjectionGuard:
     def inspect(text: str) -> tuple[bool, str]:
         if not text:
             return False, ""
+        normalized = unicodedata.normalize("NFKC",text).replace("\u200b", " ")
+        compact = "".join(normalized.split())
         for pat in _INJECTION_PATTERNS:
-            if pat.search(text):
+            if pat.search(normalized) or pat.search(compact):
                 return True, f"命中提示注入规则：{pat.pattern}"
         return False, ""
 
@@ -117,12 +121,12 @@ class BaiJiaAnAgentBrain:
 
         try:
             agent = self._get_agent(agent_id, name, description, fast=fast)
-            raw = await asyncio.wait_for(agent.invoke({"query": prompt}), timeout=12)
+            raw = await asyncio.wait_for(agent.invoke({"query": scrub_forbidden_fields(prompt)}), timeout=12)
             elapsed = int((time.perf_counter() - t0) * 1000)
             output = raw.get("output", "") if isinstance(raw, dict) else str(raw)
             if not isinstance(output, str) or not output.strip():
                 raise ValueError("Empty agent output")
-            output = output.strip()
+            output = scrub_forbidden_fields(output.strip())
             return AgentCallResult(
                 text=output,
                 model=model_name,
@@ -250,7 +254,7 @@ class BaiJiaAnAgentBrain:
             prompt,
             fallback,
             fast=False,
-            untrusted_input=untrusted_text,
+            untrusted_input=untrusted_text + "\n" + signal_desc,
         )
 
     async def generate_weekly_brief(
@@ -268,8 +272,7 @@ class BaiJiaAnAgentBrain:
             f"- 今日问安对话：{recent_chat}"
         )
         fallback = (
-            f"【百家安 · 本周平安简报】{profile.name}本周作息总体规律（06:50 烧水、21:40 关电视），无紧急安全告警。"
-            f"今日 AI 问安时提到膝盖有些酸疼，情绪平稳。建议您这周末抽空亲自打个电话，顺便问问膏药够不够用～"
+            "【百家安 · 本周平安简报】本次问安已收到回应，请抽空给家人打个电话。"
         )
         return await self._invoke_agent(
             "baijiaan_companion",

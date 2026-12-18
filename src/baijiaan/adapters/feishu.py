@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from baijiaan.schemas.models import ActiveAlert
+from baijiaan.memory.store import scrub_forbidden_fields
 
 
 _STATUS_LABELS: dict[str, str] = {
@@ -38,15 +39,16 @@ class FeishuNotifier:
         self.suppressed = 0
 
     def build_card_payload(self, alert: ActiveAlert, voice_prompt: str = "") -> dict[str, Any]:
+        voice_prompt = scrub_forbidden_fields(voice_prompt)
         header_template = "red" if alert.level >= 4 else "orange"
         status_cn = _STATUS_LABELS.get(alert.status, alert.status)
-        timeline_md = "\n".join(f"- **{item.time}**　{item.text}" for item in alert.timeline)
+        timeline_md = "\n".join(f"- **{item.time}**　{scrub_forbidden_fields(item.text)}" for item in alert.timeline)
         elements: list[dict[str, Any]] = [
             {
                 "tag": "div",
                 "text": {
                     "tag": "lark_md",
-                    "content": f"**⚠️ {alert.title}**\n当前级别：第 {alert.level} 级（{status_cn}）",
+                    "content": f"**⚠️ {scrub_forbidden_fields(alert.title)}**\n当前级别：第 {alert.level} 级（{status_cn}）",
                 },
             },
             {"tag": "hr"},
@@ -86,6 +88,8 @@ class FeishuNotifier:
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.post(self.webhook_url, json=payload)
-                return {"sent": resp.is_success, "status_code": resp.status_code, "body": resp.text[:200]}
+                result = resp.json()
+                ok = isinstance(result, dict) and result.get("code", result.get("StatusCode")) == 0
+                return {"sent": bool(resp.is_success and ok), "status_code": resp.status_code}
         except Exception as exc:
-            return {"sent": False, "reason": str(exc)}
+            return {"sent": False, "reason": type(exc).__name__}

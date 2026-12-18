@@ -1,11 +1,12 @@
 """Pydantic contracts aligned 1:1 with docs/api_contract_v1.md."""
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from baijiaan.schemas.events import StandardEvent
 
@@ -14,12 +15,41 @@ class EventIngestRequest(BaseModel):
     """Payload accepted by POST /api/v1/events from hardware bridge or web simulator."""
 
     user_id: str = "elder_001"
-    source: str
-    type: str
+    source: str = Field(min_length=1, max_length=96)
+    type: str = Field(min_length=1, max_length=48)
     ts: Optional[datetime] = None
     payload: dict[str, Any] = Field(default_factory=dict)
     confidence: float = Field(default=0.95, ge=0.0, le=1.0)
     sensitivity: Literal["low", "mid", "high"] = "low"
+
+    @model_validator(mode="after")
+    def validate_measurement(self):
+        if self.type not in {"power", "door_open", "presence"}:
+            return self
+        p = self.payload
+        for key in ("online", "is_real_hardware", "occupied", "is_open"):
+            if key in p and type(p[key]) is not bool:
+                raise ValueError("Expected a boolean")
+        offline = p.get("online") is False or str(p.get("state", "")).strip().lower() in {
+            "offline", "unavailable", "unknown"
+        }
+        if offline:
+            p["online"] = False
+            for key in ("power_w", "energy"):
+                p.pop(key, None)
+            return self
+        if self.type == "power" and "power_w" not in p:
+            raise ValueError("Missing power measurement")
+        if self.type == "door_open" and "is_open" not in p:
+            raise ValueError("Missing door state")
+        if self.type == "presence" and not ({"energy", "occupied"} & p.keys()):
+            raise ValueError("Missing presence measurement")
+        for key in ("power_w", "energy"):
+            if key in p:
+                v = p[key]
+                if type(v) not in (int, float) or not 0 <= v <= 1e9 or not math.isfinite(v):
+                    raise ValueError("Invalid measurement")
+        return self
 
     def to_standard_event(self) -> StandardEvent:
         return StandardEvent(
@@ -126,13 +156,13 @@ class EventResponse(BaseModel):
 
 
 class ElderReplyRequest(BaseModel):
-    reply_text: str
+    reply_text: str = Field(max_length=1024)
     channel: Literal["xiaozhi_voice", "tv_remote", "web_sim"] = "web_sim"
 
 
 class ChildActionRequest(BaseModel):
     action: Literal["callback_confirmed_safe", "request_neighbor_visit", "dismiss"]
-    note: str = ""
+    note: str = Field(default="", max_length=512)
 
 
 class ConsentUpdateRequest(BaseModel):

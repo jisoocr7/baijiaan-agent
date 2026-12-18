@@ -18,7 +18,9 @@ static const char* WIFI_SSID = "你的WiFi名称";
 static const char* WIFI_PASS = "你的WiFi密码";
 static const char* BACKEND_EVENTS_URL = "http://47.110.151.209:8000/api/v1/events";
 static const char* USER_ID = "elder_001";
-static const char* API_TOKEN = "";  // 如后端设置了 BAIJIAAN_API_TOKEN，在此填入
+static const char* API_TOKEN = "";  // 仅限受保护的家庭接入
+static const char* DEMO_KEY = "";  // 可选，前端与硬件临时配对，32 位小写十六进制
+static String demoSession;
 
 // ===================== 2. 杜邦线引脚定义（ESP32-C3 通用安全脚） =====================
 // 门磁开关两根线不分正负：一根接 GPIO4，一根接 GND
@@ -97,7 +99,24 @@ bool postStandardEvent(const String& source, const String& type, const String& p
   }
   http.addHeader("Content-Type", "application/json");
   if (strlen(API_TOKEN) > 0) {
+    if (!String(BACKEND_EVENTS_URL).startsWith("https://")) {
+      http.end();
+      return false;
+    }
     http.addHeader("X-BaiJiaAn-Token", API_TOKEN);
+  } else {
+    if (!demoSession.length()) {
+      if (strlen(DEMO_KEY) > 0) {
+        demoSession = DEMO_KEY;
+      } else {
+        char key[33];
+        snprintf(key, sizeof(key), "%08lx%08lx%08lx%08lx",
+                 (unsigned long)esp_random(), (unsigned long)esp_random(),
+                 (unsigned long)esp_random(), (unsigned long)esp_random());
+        demoSession = key;
+      }
+    }
+    http.addHeader("X-BaiJiaAn-Demo", demoSession);
   }
 
   String body = "{";

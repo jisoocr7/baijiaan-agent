@@ -9,14 +9,28 @@
 export const DEFAULT_BASE_URL = "http://47.110.151.209:8000";
 export const DEFAULT_USER_ID = "elder_001";
 
+// Each tab owns an isolated synthetic household. Never put real home credentials here.
+let session;
+export function useDemoSession(key) {
+  if (!/^[0-9a-f]{32}$/.test(key)) throw new Error("无效演示会话");
+  session = key;
+}
+function demoSession() {
+  if (!session) {
+    session = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,"0")).join("");
+  }
+  return session;
+}
+
 async function request(path, options = {}, baseUrl = DEFAULT_BASE_URL) {
   const url = `${baseUrl.replace(/\/$/, "")}${path}`;
   const res = await fetch(url, {
+    ...options,
     headers: {
+      "X-BaiJiaAn-Demo": demoSession(),
       "Content-Type": "application/json",
       ...(options.headers || {}),
     },
-    ...options,
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -40,7 +54,7 @@ export function getScenarios(baseUrl = DEFAULT_BASE_URL) {
   return request("/api/v1/scenarios", { method: "GET" }, baseUrl);
 }
 
-/** 4. 一键触发指定演示场景（真实驱动 openJiuwen 多智能体并推送 3 人飞书群卡片） */
+/** 4. 一键触发指定演示场景（真实驱动 openJiuwen 多智能体，演示不外发群通知） */
 export function triggerScenario(scenarioId, userId = DEFAULT_USER_ID, baseUrl = DEFAULT_BASE_URL) {
   return request(
     `/api/v1/scenarios/${encodeURIComponent(scenarioId)}/trigger?user_id=${encodeURIComponent(userId)}`,
@@ -135,7 +149,9 @@ export function startDashboardPolling(onData, onError, intervalMs = 3000, userId
  */
 export function connectEventsSocket(onMessage, userId = DEFAULT_USER_ID, baseUrl = DEFAULT_BASE_URL) {
   const wsBase = baseUrl.replace(/^http/i, "ws").replace(/\/$/, "");
-  const ws = new WebSocket(`${wsBase}/ws/events/${encodeURIComponent(userId)}`);
+  const key = demoSession();
+  const ws = new WebSocket(`${wsBase}/ws/events/${encodeURIComponent(userId)}`, "bja.demo.v1");
+  ws.addEventListener("open", () => ws.send(key), { once: true });
   ws.onmessage = (evt) => {
     try {
       onMessage && onMessage(JSON.parse(evt.data));

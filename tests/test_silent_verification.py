@@ -24,7 +24,7 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(is_verification_user("verify_family"))
         notifier = FeishuNotifier("https://example.invalid/")
         with patch("baijiaan.adapters.feishu.httpx.AsyncClient") as client:
-            post = AsyncMock(return_value=Mock(is_success=True, status_code=200, text="ok"))
+            post = AsyncMock(return_value=Mock(is_success=True, status_code=200, json=lambda: {"code": 0}))
             client.return_value.__aenter__.return_value.post = post
             result = await notifier.notify(ActiveAlert(title="test", status="TEST"))
             post.assert_awaited_once()

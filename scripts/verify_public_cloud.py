@@ -4,6 +4,7 @@ import argparse
 import json
 import time
 import uuid
+import hashlib
 
 import httpx
 from websockets.sync.client import connect
@@ -25,7 +26,9 @@ def require(ok, label):
 
 
 def verify(client, base):
-    uid = "verify_" + uuid.uuid4().hex
+    key = uuid.uuid4().hex
+    client.headers["X-BaiJiaAn-Demo"] = key
+    uid = "verify_" + hashlib.sha256(key.encode()).hexdigest()[:32]
     params = {"user_id": uid}
     print("Synthetic household", uid, flush=True)
 
@@ -45,8 +48,9 @@ def verify(client, base):
     start = get("/api/v1/metrics")["verification_suppressed"]
     print("PASS health, catalog, notification isolation", health["mode"], flush=True)
     ws_url = base.replace("http", "ws", 1) + "/ws/events/" + uid
-    with connect(ws_url, open_timeout=8, close_timeout=3, proxy=None) as ws:
-        require(json.loads(ws.recv(timeout=8))["kind"] == "snapshot", "WS snapshot")
+    with connect(ws_url, additional_headers={"X-BaiJiaAn-Demo": key}, open_timeout=8, close_timeout=3, proxy=None) as ws:
+        snap=json.loads(ws.recv(timeout=8))
+        require(snap["kind"] == "snapshot" and snap["data"]["elder"]["user_id"]==uid,"WS session")
         for scenario, route in SCENARIOS.items():
             t0 = time.monotonic()
             r = post("scenarios/" + scenario + "/trigger")

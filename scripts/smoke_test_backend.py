@@ -10,6 +10,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from uuid import uuid4
 import httpx
 
 from baijiaan.api.app import create_app
@@ -35,7 +36,7 @@ async def main() -> None:
     app = create_app(cfg)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+    async with httpx.AsyncClient(transport=transport, headers={"X-BaiJiaAn-Demo": uuid4().hex}, base_url="http://testserver") as client:
         # 1. Health check
         h = (await client.get("/health")).json()
         print("[1] /health ->", json.dumps(h, ensure_ascii=False))

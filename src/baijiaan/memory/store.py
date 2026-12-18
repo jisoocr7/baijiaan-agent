@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -17,14 +18,17 @@ from uuid import uuid4
 from baijiaan.schemas.models import ConsentConfig, ElderProfile, MemoryItem
 
 _SENSITIVE_PATTERNS = [
-    (re.compile(r"\b\d{16,19}\b"), "[已脱敏银行卡号]"),
-    (re.compile(r"(验证码|校验码|密码)[:：\s]*[0-9A-Za-z]{4,8}"), r"\1[已脱敏禁止存储]"),
+    (re.compile(r"(?<!\d)(?:\d[ -]?){15,18}\d(?!\d)"), "[已脱敏银行卡号]"),
+    (re.compile(r"(验证码|校验码|密码|动态码|口令|OTP)(?:是|为)?[:：\s]*[0-9A-Za-z_.@#%+-]{4,}", re.I), r"\1[已脱敏禁止存储]"),
 ]
 
 
 def scrub_forbidden_fields(text: str) -> str:
     """Enforce forbidden_variables privacy rule before writing any memory."""
-    cleaned = text
+    cleaned = unicodedata.normalize("NFKC", text).replace("\u200b","")
+    cleaned = re.sub(r"(?<!\d)1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)", "[已脱敏手机号]", cleaned)
+    cleaned = re.sub(r"(?<!\d)\d{17}[xX](?!\w)", "[已脱敏证件号]", cleaned)
+    cleaned = re.sub(r"(?:验证码|校验码|动态码|OTP)(?:是|为)?[:\s]*(?:\d[ -]?){4,8}", "[已脱敏校验信息]", cleaned, flags=re.I)
     for pattern, repl in _SENSITIVE_PATTERNS:
         cleaned = pattern.sub(repl, cleaned)
     return cleaned
@@ -33,18 +37,39 @@ def scrub_forbidden_fields(text: str) -> str:
 class BaiJiaAnMemoryStore:
     """Local SQLite store for user-isolated long-term memory and consent."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path | None) -> None:
         self.db_path = db_path
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._volatile = None
+        if db_path is None:
+            # The demo API uses one event loop and synchronous transactions, no await inside.
+            self._volatile = sqlite3.connect(":memory:", check_same_thread=False)
+            self._volatile.row_factory = sqlite3.Row
+        else:
+            db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
         self._seed_default_elder("elder_001")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
+        if self._volatile is not None:
+            with self._volatile as conn:
+                yield conn
+            return
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.row_factory = sqlite3.Row
             with conn:
                 yield conn
+
+    def close(self):
+        if self._volatile is not None:
+            self._volatile.close()
+
+    def expire_demo(self, uid):
+        if self._volatile is None:
+            raise RuntimeError("Only volatile demo data can expire")
+        with self._connect() as conn:
+            for table in ("guard_state","guard_check_day","morning_activity","memories","consents","elder_profiles"):
+                conn.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
 
     def _init_db(self) -> None:
         with self._connect() as conn:
@@ -146,7 +171,7 @@ class BaiJiaAnMemoryStore:
                 "SELECT mem_id, user_id, category, content, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC",
                 (user_id,),
             ).fetchall()
-        return [MemoryItem(**dict(r)) for r in rows]
+        return [MemoryItem(**{**dict(r), "content": scrub_forbidden_fields(r["content"])}) for r in rows]
 
     def add_memory(self, user_id: str, category: str, content: str) -> MemoryItem:
         safe_content = scrub_forbidden_fields(content.strip())
@@ -222,7 +247,8 @@ class BaiJiaAnMemoryStore:
         return updated
 
     def memory_context_text(self, user_id: str = "elder_001", limit: int = 8) -> str:
-        items = self.list_memories(user_id)[:limit]
+        # Only use profile and routine baselines. Health and free-form family notes stay local.
+        items = [m for m in self.list_memories(user_id) if m.category in ("profile", "baseline")][:limit]
         return "\n".join(f"- [{m.category}] {m.content}" for m in items)
 
     def save_guard(self, user_id, alert):

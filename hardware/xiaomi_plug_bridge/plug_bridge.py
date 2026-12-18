@@ -14,8 +14,13 @@
 from __future__ import annotations
 
 import argparse
+import math
+import os
+import re
+import secrets
+from urllib.parse import urlsplit
 import json
-import sys
+from getpass import getpass
 import time
 import urllib.error
 import urllib.request
@@ -100,6 +105,35 @@ def check_cloud_health(backend_url: str) -> bool:
         return False
 
 
+_SESSION = secrets.token_hex(16)
+
+
+_SELF_TEST_SESSION = secrets.token_hex(16)
+
+
+def cloud_headers(backend_url: str, *, self_test=False) -> dict[str, str]:
+    if self_test:
+        return {"X-BaiJiaAn-Demo": _SELF_TEST_SESSION}
+    token = os.getenv("BAIJIAAN_API_TOKEN", "")
+    if token:
+        url = urlsplit(backend_url)
+        if url.scheme != "https" and url.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("家庭凭据只允许通过 HTTPS 或本机安全隧道使用")
+        return {"X-BaiJiaAn-Token": token}
+    key = os.getenv("BAIJIAAN_DEMO_KEY") or _SESSION
+    if not re.fullmatch("[0-9a-f]{32}", key):
+        raise ValueError("演示会话格式错误")
+    return {"X-BaiJiaAn-Demo": key}
+
+
+def parse_power(raw_state: str):
+    try:
+        value = float(raw_state)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and 0 <= value <= 1e9 else None
+
+
 def post_plug_event(
     backend_url: str,
     user_id: str,
@@ -107,6 +141,7 @@ def post_plug_event(
     state: str,
     device_name: str = "厨房米家智能插座3（真机）",
     online: bool = True,
+    self_test: bool = False,
 ) -> dict[str, Any]:
     payload = {
         "user_id": user_id,
@@ -118,12 +153,12 @@ def post_plug_event(
             "power_w": round(power_w, 2),
             "state": state,
             "online": online,
-            "is_real_hardware": True,
+            "is_real_hardware": not self_test,
         },
     }
-    code, data = _http_json("POST", f"{backend_url.rstrip('/')}/api/v1/events", body=payload)
-    if code != 200:
-        raise RuntimeError(f"云端上报失败 HTTP {code}: {data}")
+    code, data = _http_json("POST", f"{backend_url.rstrip('/')}/api/v1/events", body=payload, headers=cloud_headers(backend_url, self_test=self_test))
+    if code != 200 or not data.get("ok"):
+        raise RuntimeError(f"云端未接受采样 HTTP {code}")
     return data
 
 
@@ -138,6 +173,7 @@ def run_self_test(backend_url: str, user_id: str) -> int:
             backend_url,
             user_id,
             power_w=1480.0,
+            self_test=True,
             state="on",
             device_name="米家智能插座3（连通性自检）",
         )
@@ -146,7 +182,7 @@ def run_self_test(backend_url: str, user_id: str) -> int:
             f"\n    路由决策: {res.get('route')}"
             f"\n    后端摘要: {res.get('summary')}"
         )
-        code, snap = _http_json("GET", f"{backend_url.rstrip('/')}/api/v1/dashboard/{user_id}")
+        code, snap = _http_json("GET", f"{backend_url.rstrip('/')}/api/v1/dashboard/{user_id}", headers=cloud_headers(backend_url, self_test=True))
         if code == 200:
             for dev in snap.get("devices", []):
                 if dev.get("device_id") == "kettle_plug_01":
@@ -154,7 +190,9 @@ def run_self_test(backend_url: str, user_id: str) -> int:
                         f"    云端设备卡实时状态: {dev.get('name')} | {dev.get('last_value')} | "
                         f"真机标识={dev.get('is_real_hardware')}"
                     )
-        return 0
+                    if "1480.0W" in dev.get("last_value", "") and not dev.get("is_real_hardware"):
+                        return 0
+        raise RuntimeError("未在演示会话核对到自检采样")
     except Exception as exc:
         print(f"[{_now()}] ❌ 上报失败：{exc}")
         return 1
@@ -206,7 +244,7 @@ def poll_xiaomi_plug(cfg: dict[str, Any]) -> None:
     ha_headers = {"Authorization": f"Bearer {ha_token}"}
 
     print("\n" + "=" * 62)
-    print(f"  🚀 已启动米家插座 3 实时桥接（按 Ctrl+C 停止）")
+    print("  🚀 已启动米家插座 3 实时桥接（按 Ctrl+C 停止）")
     print(f"  Home Assistant : {ha_url}")
     print(f"  监测实体       : {entity_id}")
     print(f"  通电判定阈值   : >= {threshold_w} W（台灯/手机充电/电水壶均可触发）")
@@ -235,11 +273,9 @@ def poll_xiaomi_plug(cfg: dict[str, Any]) -> None:
                 now_ts = time.time()
 
                 # 明确区分「离线/不可用」与「0W 正常待机」
-                if raw_state in ("unavailable", "unknown", "none", ""):
+                power_w = parse_power(raw_state)
+                if power_w is None:
                     if last_state != "offline" or (now_ts - last_push_ts) >= 30.0:
-                        last_state = "offline"
-                        last_power = None
-                        last_push_ts = now_ts
                         res = post_plug_event(
                             backend_url,
                             user_id,
@@ -248,15 +284,12 @@ def poll_xiaomi_plug(cfg: dict[str, Any]) -> None:
                             device_name="米家智能插座3（离线/信号不可用）",
                             online=False,
                         )
+                        last_state, last_power, last_push_ts = "offline", None, now_ts
                         print(
                             f"[{_now()}] ⚠️ 插座状态为 {raw_state!r}（设备离线/信号缺失，不误判为 0W）"
                             f" -> 已同步云端 ({res.get('route')})"
                         )
                 else:
-                    try:
-                        power_w = float(raw_state)
-                    except ValueError:
-                        power_w = 0.0
                     cur_state = "on" if power_w >= threshold_w else "off"
                     changed = (
                         last_state != cur_state
@@ -265,9 +298,6 @@ def poll_xiaomi_plug(cfg: dict[str, Any]) -> None:
                         or (now_ts - last_push_ts) >= 30.0
                     )
                     if changed:
-                        last_state = cur_state
-                        last_power = power_w
-                        last_push_ts = now_ts
                         res = post_plug_event(
                             backend_url,
                             user_id,
@@ -275,6 +305,7 @@ def poll_xiaomi_plug(cfg: dict[str, Any]) -> None:
                             state=cur_state,
                             online=True,
                         )
+                        last_state, last_power, last_push_ts = cur_state, power_w, now_ts
                         label = "通电运行中" if cur_state == "on" else "待机中"
                         print(
                             f"[{_now()}] 🔌 实时功率 {power_w:7.1f} W（{label}）"
@@ -299,7 +330,7 @@ def interactive_setup_and_run() -> None:
     print("-" * 62)
     print("  [1] 启动米家插座 3 实时功率桥接（本地 HA → 阿里云后端）")
     print("  [2] 先测云端连通性（无需 HA，一键发测试功率看云端反应）")
-    print("  [3] 触发「晨间未烧水异常」演示（推送卡片到 3 人飞书群）")
+    print("  [3] 触发「晨间未烧水异常」演示（隔离演示，不发群通知）")
     print("  [4] 重新填写 Home Assistant 地址 / 令牌 / 功率阈值")
     print("-" * 62)
     choice = input("请输入数字选择 [默认 1]: ").strip() or "1"
@@ -311,23 +342,24 @@ def interactive_setup_and_run() -> None:
     if choice == "3":
         if not check_cloud_health(cfg["backend_url"]):
             return
-        print(f"[{_now()}] 正在调用阿里云 openJiuwen 触发「晨间未烧水异常」并推送飞书群...")
+        print(f"[{_now()}] 正在调用阿里云 openJiuwen 触发「晨间未烧水异常」（静默演示）...")
         code, data = _http_json(
             "POST",
             f"{cfg['backend_url'].rstrip('/')}/api/v1/scenarios/morning_anomaly_no_reply/trigger",
             body={},
+            headers=cloud_headers(cfg["backend_url"], self_test=True),
             timeout=30.0,
         )
         print(f"[{_now()}] HTTP {code} | ok={data.get('ok')} | feishu_notified={data.get('feishu_notified')}")
-        if data.get("feishu_notified"):
-            print("  ✅ 飞书 3 人群卡片已发出！请看手机/电脑飞书群～")
+        if data.get("ok") and not data.get("feishu_notified"):
+            print("  ✅ 已完成隔离演示。")
         return
 
     if choice == "4" or not cfg.get("ha_token"):
         ha_url = input(f"Home Assistant 地址 [默认 {cfg['ha_url']}]: ").strip()
         if ha_url:
             cfg["ha_url"] = ha_url
-        token = input("请粘贴 Home Assistant 长期访问令牌（HA 左下角头像 → 安全 → 长期访问令牌）:\n> ").strip()
+        token = getpass("请粘贴 Home Assistant 长期访问令牌（HA 左下角头像 → 安全 → 长期访问令牌）:\n> ").strip()
         if token:
             cfg["ha_token"] = token
         th = input(f"判定通电的最小功率(W) [默认 {cfg.get('power_threshold_w', 5.0)}，台灯用 5 即可]: ").strip()

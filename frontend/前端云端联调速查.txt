@@ -4,7 +4,7 @@
 
 1. 阿里云公网后端（已 24h 运行，已开 CORS 跨域，本地可直接调用）
    - Base URL : http://47.110.151.209:8000
-   - 实时数据  : http://47.110.151.209:8000/api/v1/dashboard/elder_001
+   - 实时数据使用新版 getDashboard() 读取。HTTP 与 WebSocket 自动共用临时演示会话。
    - 在线文档  : http://47.110.151.209:8000/docs
 
 2. 本包内含文件
@@ -14,14 +14,14 @@
 3. 联调最简示例（把假数据换成真实云端数据只需 3 行）
    import { startDashboardPolling, triggerScenario } from "./baijiaanApi";
 
-   // 页面挂载后每 3 秒同步一次真实状态（含政茹真机插座实时功率与离线状态）
+   // 页面挂载后每 3 秒同步本会话的设备状态。与插座联调时先用 useDemoSession(key) 配对
    const stop = startDashboardPolling((snapshot) => {
      // snapshot.elder / snapshot.devices / snapshot.active_alert / snapshot.agent_traces / snapshot.metrics
    });
 
-   // “功能演示”页触发内置 7 大场景（会自动推送 3 人飞书群卡片）
+   // “功能演示”页触发内置 7 大场景（已隔离，群通知不外发）
    await triggerScenario("morning_anomaly_no_reply");
 
 4. 小提示
    - 如果页面在 HTTPS 环境下预览，调用 http://47.110.151.209:8000 可能被浏览器混合内容拦截；
-     本地开发直接用 http://localhost:xxxx 预览即可零报错直连！
+     本地开发使用 http://localhost:xxxx 或 127.0.0.1 预览。家庭凭据不得写入页面。
