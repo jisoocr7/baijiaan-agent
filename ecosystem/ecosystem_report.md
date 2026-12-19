@@ -48,6 +48,12 @@ uv run --frozen python scripts/verify_ecosystem.py --live
 
 ---
 
+### 1.4 工作流与工具调用验收
+
+2026 年 12 月 19 日，`b1e5ddb` 连续两轮通过公网验收。两种晨间场景共执行四次，轨迹均包含 `check_sensor_health` 和 `get_personal_baseline`。明确报平安后撤警，持续无应答时进入 L3。每轮同时验证了 MCP 的事件路由、设备健康与路由统计工具。
+
+固定集的 180 条合成输入在离线和接入千问时均命中预期分支。千问路径实际调用模型 80 次，其他分支可由规则与护栏处理。另一次 500 条紧急事件复测引入临时 SQLite 和本地推送回调，测量边界不同于上表的 100 次纯路由测试。详见[公开实测记录](https://github.com/jisoocr7/baijiaan-agent/blob/main/docs/validation.md)。
+
 ## 二、生态贡献情况
 
 ### 2.1 贡献的生态资产

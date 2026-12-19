@@ -18,6 +18,10 @@
 
 ---
 
+### 会话与通知边界
+
+家庭通道和演示通道分别使用独立事件中枢。家庭通道按授权访问持久化记录，演示通道把临时会话映射到独立用户，数据保存在内存中。架构图中的飞书推送属于家庭通道。模拟告警仍可通过 HTTP 和 WebSocket 查看，无法触发外部群通知。参见[访问校验](../src/baijiaan/api/access.py)和[隔离验证](validation.md)。
+
 ## 2. 总体架构
 
 ### 2.1 架构图
@@ -158,13 +162,13 @@ sequenceDiagram
 
 ## 6. 接口设计
 
-前、后、硬三端统一对接阿里云公网后端（`http://47.110.151.209:8000`，已开启 CORS 跨域），完整 JSON Schema 见 [`docs/api_contract_v1.md`](api_contract_v1.md)，在线交互文档见 `http://47.110.151.209:8000/docs`：
+前、后、硬三端统一对接阿里云公网后端（`http://47.110.151.209:8000`，限同源或本地开发来源），完整 JSON Schema 见 [`docs/api_contract_v1.md`](api_contract_v1.md)，在线交互文档见 `http://47.110.151.209:8000/docs`：
 
 | 端侧 | 核心接口 | 作用 |
 |---|---|---|
 | **硬件统一入口** | `POST /api/v1/events` | 接收米家插座、ESP32-C3 雷达/门磁/SOS、小智语音等全量标准硬件事件 |
 | **前端状态与推送** | `GET /api/v1/dashboard/{user_id}`、`WS /ws/events/{user_id}` | 拉取或实时接收设备真机状态、活跃告警时间线、`AgentTrace` 与指标 |
-| **复赛 7 场景演示** | `GET /api/v1/scenarios`、`POST /api/v1/scenarios/{scenario_id}/trigger` | 一键端到端触发 7 大预设场景并联动飞书群推送 |
+| **复赛 7 场景演示** | `GET /api/v1/scenarios`、`POST /api/v1/scenarios/{scenario_id}/trigger` | 在独立演示会话中触发 7 个场景，外部群通知被抑制 |
 | **双向人工闭环** | `POST /api/v1/alerts/{alert_id}/elder-reply`、`POST /api/v1/alerts/{alert_id}/child-action` | 老人回复撤警/遇险升级、子女回拨确认/请求邻居协助 |
 | **记忆与授权治理** | `GET /api/v1/weekly-report/{user_id}`、`GET/DELETE /api/v1/memory/{user_id}`、`PATCH /api/v1/consent/{user_id}` | 周报拉取、记忆查看与一键遗忘、分模块守护开关 |
 | **可观测与复演** | `GET /health`、`GET /api/v1/metrics`、`POST /api/v1/demo/reset` | openJiuwen 版本校验、省 Token 统计与演示一键复位 |

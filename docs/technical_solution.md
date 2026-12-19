@@ -107,10 +107,12 @@
 
 ## 8. 执行可靠性
 
-- **公网生产级防护**：阿里云 ECS 通过 `systemd`（`Restart=always`）7×24 小时守护；`PublicQuotaGuard` 实施单 IP 每分钟 40 次限流与每日 300 次大模型调用封顶（Tier-0/Tier-1 事件不消耗 LLM 配额）。
+[分项实测与复核命令](validation.md)记录了 180 条合成用例、500 次紧急事件与两版公网采样。5 ms 目标从事件进入本地中枢计算到告警触发。500 次复测中，推送回调启动 P95 为 0.515 ms，含持久化的本地完成时间 P95 为 16.7459 ms。
+
+- **公网演示防护**　systemd 托管后端，应用限制来源、请求体和模型额度。演示与家庭状态隔离。
 - **自动化测试与回归防线**：
   - `tests/test_plug_liveness_regression.py`：固化插座离线 `device_fault` 识别、恢复在线清除故障、15W 低功率台灯自动撤警与 1480W 烧水识别 3 项回归测试；
-  - `scripts/smoke_test_backend.py` & `scripts/verify_public_cloud.py`：覆盖全部 7 大复赛演示场景（含真实 `qwen-plus` 调用、飞书卡片投递与中文提示词注入拦截）端到端实测验证；
+  - [公网验收脚本](../scripts/verify_public_cloud.py)验证 7 个场景、WebSocket、3 个 MCP 工具及外发抑制。
   - `ecosystem_assets/*/tests/`：两项生态资产均内置 5/5 独立自动化单元测试。
 
 ---

@@ -38,6 +38,12 @@ def config(db, **kwargs):
 
 class IsolatedApi(unittest.TestCase):
     def setUp(self):
+        # openJiuwen 0.1.21 needs a current loop during graph construction.
+        # A preceding IsolatedAsyncioTestCase may have cleared the thread's loop.
+        try:
+            asyncio.get_event_loop()
+        except RuntimeError:
+            self.enterContext(asyncio.Runner())
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.db = Path(tmp.name) / "data.db"

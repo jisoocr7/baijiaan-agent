@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 316" width="1200" height="316" role="img" aria-labelledby="title desc">
+  <title id="title">百家安 · BaiJiaAn</title>
+  <desc id="desc">清晨，窗外太阳升起。厨房里的水壶连着智能插座，水汽向上飘起。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".25"><stop stop-color="#102e38"/><stop offset="1" stop-color="#21585a"/></linearGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#79c5c2"/><stop offset="1" stop-color="#ffe1a2"/></linearGradient>
+    <clipPath id="window"><path d="M790 260V152a148 148 0 0 1 296 0v108Z"/></clipPath>
+  </defs>
+  <rect width="1200" height="316" rx="22" fill="url(#bg)"/>
+  <g font-family="system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif">
+    <path d="M65 61h30" stroke="#f8bf73" stroke-width="5"/>
+    <text x="110" y="68" fill="#a8dfd4" font-size="21" letter-spacing="3">openJiuwen  /  设备互联</text>
+    <text x="59" y="164" font-size="82" font-weight="bold" fill="#fff7e3">百家安</text>
+    <text x="337" y="162" fill="#ffd28f" font-size="44" font-weight="600">BaiJiaAn</text>
+    <text x="64" y="231" font-size="34" fill="#fff7e3" font-weight="500">早上没烧水，先问一声。</text>
+  </g>
+  <g clip-path="url(#window)">
+    <rect x="790" width="300" height="270" fill="url(#sky)"/>
+    <circle cx="989" cy="113" r="46" fill="#fff1b7"/>
+    <path d="M790 168Q874 90 954 173T1090 140V270H790Z" fill="#80b4a4"/>
+    <path d="M780 228Q965 119 1095 186V270H780Z" fill="#468e85"/>
+    <path d="M790 154h300M920 0v265" stroke="#286163" stroke-width="9"/>
+  </g>
+  <path d="M592 265h608v29H592z" fill="#ac7355"/>
+  <path d="M592 262h608" stroke="#ffd093" stroke-width="10"/>
+  <path d="M656 214v26q0 12 16 12h139" stroke="#8ed4bd" stroke-width="6" fill="none"/>
+  <rect x="623" y="146" width="66" height="76" rx="16" fill="#e3f2db"/>
+  <circle cx="656" cy="179" r="20" fill="#24535a"/><circle cx="656" cy="210" r="4" fill="#249982"/>
+  <path d="M941 154c91-39 99 79 14 78" fill="none" stroke="#173e43" stroke-width="22"/>
+  <path d="M832 164l-83-32 65 88" fill="#e9a65a"/>
+  <path d="M840 117h86q52 51 43 122-5 12-24 12H818q-19 0-20-16-2-69 42-118" fill="#fff1d5"/>
+  <path d="M798 227q88 16 172 0l-5 22H804Z" fill="#efb463"/>
+  <path d="M829 119h108M805 252h158" stroke="#173e43" stroke-width="12" stroke-linecap="round"/>
+  <path d="M845 108q38-40 78 0" fill="#f7ba69"/><circle cx="884" cy="89" r="9" fill="#173e43"/>
+  <path d="M756 111c-32-28 29-37 1-69m26 65c-17-18 16-24 9-43" fill="none" stroke="#fff1d5" stroke-linecap="round" opacity=".82" stroke-width="6"/>
+  <path d="M1084 220q-65-25-49-57 43 4 49 57m1 0q-11-93 43-97 7 53-43 97m8 0q22-55 66-44-1 37-66 44" fill="#98d1ad"/>
+  <path d="M1048 212h85l-12 45h-60z" fill="#db875c"/>
+</svg>

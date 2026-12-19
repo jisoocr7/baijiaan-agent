@@ -2,17 +2,17 @@
   百家安（BaiJiaAn）· 前端公网联调速查（给杨海英）
 ============================================================
 
-1. 阿里云公网后端（已 24h 运行，已开 CORS 跨域，本地可直接调用）
+1. 阿里云公网后端（同源或 localhost、127.0.0.1 开发来源）
    - Base URL : http://47.110.151.209:8000
    - 实时数据使用新版 getDashboard() 读取。HTTP 与 WebSocket 自动共用临时演示会话。
    - 在线文档  : http://47.110.151.209:8000/docs
 
-2. 本包内含文件
-   - api_contract_v1.md : 最新版全量接口契约与 JSON 字段说明
-   - baijiaanApi.js     : 零依赖 ES Module 请求封装（可直接拷进项目用，也可当参考）
+2. 仓库内文件
+   - docs/api_contract_v1.md : 最新版全量接口契约与 JSON 字段说明
+   - frontend/baijiaanApi.js     : 零依赖 ES Module 请求封装（可直接拷进项目用，也可当参考）
 
-3. 联调最简示例（把假数据换成真实云端数据只需 3 行）
-   import { startDashboardPolling, triggerScenario } from "./baijiaanApi";
+3. 联调最简示例
+   import { startDashboardPolling, triggerScenario } from "./baijiaanApi.js";
 
    // 页面挂载后每 3 秒同步本会话的设备状态。与插座联调时先用 useDemoSession(key) 配对
    const stop = startDashboardPolling((snapshot) => {
@@ -25,3 +25,5 @@
 4. 小提示
    - 如果页面在 HTTPS 环境下预览，调用 http://47.110.151.209:8000 可能被浏览器混合内容拦截；
      本地开发使用 http://localhost:xxxx 或 127.0.0.1 预览。家庭凭据不得写入页面。
+
+   - 看板、周报、记忆返回 401 时，检查是否绕过 JS 客户端，以及请求头中是否带有 X-BaiJiaAn-Demo。不要混用家庭凭据。

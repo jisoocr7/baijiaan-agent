@@ -18,6 +18,24 @@
 
 ---
 
+### 看板、周报或记忆返回 401 时
+
+从 [baijiaanApi.js](../frontend/baijiaanApi.js) 导入方法，按实际目录调整路径。以下示例在同一个浏览器模块中复用一次演示会话。
+
+```js
+import { getDashboard, getWeeklyReport, listMemories } from "./baijiaanApi.js"
+
+const [dashboard, weeklyReport, memories] = await Promise.all([
+  getDashboard(), getWeeklyReport(), listMemories()
+])
+```
+
+- 在开发者工具的 Network 面板检查请求是否包含 `X-BaiJiaAn-Demo`。只核对字段名，避免记录会话值。不要同时附加 `X-BaiJiaAn-Token`。
+- 直接打开接口地址或自行调用 fetch 不会经过该模块。实时事件用 `connectEventsSocket`，不要把会话值放进 WebSocket 地址。
+- 与插座桥接联调时，在首个请求和连接之前调用 `useDemoSession(key)`。桥接端的 `BAIJIAAN_DEMO_KEY` 必须与之匹配。确认使用同一会话后再比较读数。
+
+[查看三项接口的公网对照结果](validation.md)
+
 ## 二、硬件端唯一对接接口（谢政茹主用）
 
 ### 晨间工作流状态
