@@ -76,7 +76,7 @@ def verify(client, base):
                         wf == ["WAITING_ELDER_REPLY", "WAITING_PHONE_CONFIRM", "WAITING_CHILD_CONFIRM"],
                         "timeouts",
                     )
-                    require(models[0]["tool_calls"], "no tool calls")
+                    require("check_sensor_health" in models[0]["tool_calls"], "missing model sensor check")
                 else:
                     require(alert["resolved"], "safe")
             if scenario == "co_emergency_bypass":

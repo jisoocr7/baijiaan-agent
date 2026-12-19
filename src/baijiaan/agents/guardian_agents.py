@@ -15,6 +15,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
+from openjiuwen.core.foundation.llm import Model
 from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 
 from baijiaan.config import Settings, get_settings
@@ -58,6 +59,18 @@ class PromptInjectionGuard:
         return False, ""
 
 
+class EvidenceModel(Model):
+    """Require a real read-only tool turn before the tool-free final answer."""
+
+    async def invoke(self, *args, **kwargs):
+        if kwargs.get("tools"):
+            kwargs["tool_choice"] = {"type": "function", "function": {"name": "check_sensor_health"}}
+        message = await super().invoke(*args, **kwargs)
+        if kwargs.get("tools") and not getattr(message, "tool_calls", None):
+            raise ValueError("Required evidence call missing")
+        return message
+
+
 class BaiJiaAnAgentBrain:
     """Manages BaiJiaAn's specialized openJiuwen ReActAgents."""
 
@@ -77,11 +90,19 @@ class BaiJiaAnAgentBrain:
                 api_key=self.settings.llm_api_key,
                 api_base=self.settings.llm_api_base,
                 model_name=model_name,
+                verify_ssl=True,
             )
             .configure_max_iterations(2)
         )
+        analyst = agent_id == "baijiaan_safety_analyst"
+        if analyst:
+            cfg.max_iterations = 1
+            cfg.on_max_iterations = "final_answer"
         agent = ReActAgent(card=card).configure(cfg)
-        if agent_id == "baijiaan_safety_analyst":
+        if analyst:
+            agent.set_llm(EvidenceModel(
+                model_client_config=cfg.model_client_config, model_config=cfg.model_config_obj
+            ))
             for tool in TOOLS.values():
                 agent.ability_manager.add_ability(tool.card, tool)
         self._agents[agent_id] = agent
@@ -150,7 +171,7 @@ class BaiJiaAnAgentBrain:
     ) -> AgentCallResult:
         """SafetyAnalystAgent: assess whether morning inactivity is genuinely risky."""
         prompt = (
-            f"你是《百家安》平安研判智能体。先调用 check_sensor_health 和 get_personal_baseline 核对证据。请根据以下信息做简明风险判断（60字以内，直接给结论与原因）：\n"
+            f"你是《百家安》平安研判智能体。用 check_sensor_health 核对设备健康，结合已预取的个人基线。请根据以下信息做简明风险判断（60字以内，直接给结论与原因）：\n"
             f"- 老人：{profile.name}（{profile.age}岁，居住方式：{profile.living_mode}）\n"
             f"- 个人作息基线：{profile.baseline_summary}\n"
             f"- 长期记忆：\n{memory_context}\n"

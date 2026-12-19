@@ -22,7 +22,7 @@
 
 ### 晨间工作流状态
 
-`morning_check` 使用服务端时间、个人基线和最近上报。无新鲜功率证据时返回设备检查提示。真实告警按 `WAITING_ELDER_REPLY → WAITING_PHONE_CONFIRM → WAITING_CHILD_CONFIRM → ESCALATED_TO_COMMUNITY` 推进。`deadline` 为 Unix 秒，未计时为 null。`simulated` 标识预设演示。明确求救直接返回 L4 的 `EMERGENCY_TRIGGERED`。通知成功看 `feishu_notified`。Trace 的 `workflow_status` 记录该次状态转换，`tool_calls` 仅记录模型主动发起的工具调用，不含系统预取。
+`morning_check` 使用服务端时间、个人基线和最近上报。无新鲜功率证据时返回设备检查提示。真实告警按 `WAITING_ELDER_REPLY → WAITING_PHONE_CONFIRM → WAITING_CHILD_CONFIRM → ESCALATED_TO_COMMUNITY` 推进。`deadline` 为 Unix 秒，未计时为 null。`simulated` 标识预设演示。明确求救直接返回 L4 的 `EMERGENCY_TRIGGERED`。通知成功看 `feishu_notified`。Trace 的 `workflow_status` 记录该次状态转换，`tool_calls` 仅记录模型主动发起的工具调用，不含系统预取。晨间研判的首轮模型请求显式指定 `check_sensor_health`，工具执行后进入无工具的结论轮。若缺少工具请求或模型超时，保留确定性守护流程。
 
 ### 1. 上报设备或传感事件：`POST /api/v1/events`
 

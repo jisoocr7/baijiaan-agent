@@ -243,6 +243,19 @@ class OfflineChecks(unittest.IsolatedAsyncioTestCase):
         for raw in ("123456", "138", "abcdef", "5678"):
             self.assertNotIn(raw, text)
 
+    async def test_analyst_requires_tool_then_finalizes_without_tool(self):
+        from baijiaan.agents.guardian_agents import EvidenceModel, Model
+        model = object.__new__(EvidenceModel)
+        with patch.object(Model, "invoke", new_callable=AsyncMock) as provider:
+            provider.return_value = Mock(tool_calls=[Mock()])
+            await model.invoke(tools=[{}])
+            self.assertEqual(provider.call_args.kwargs["tool_choice"]["function"]["name"], "check_sensor_health")
+            provider.return_value = Mock(tool_calls=[])
+            with self.assertRaises(ValueError):
+                await model.invoke(tools=[{}])
+            await model.invoke(tools=None)
+            self.assertNotIn("tool_choice",provider.call_args.kwargs)
+
     def test_reply_context(self):
         self.assertTrue(safe_reply("我在呢，没事"))
         for phrase in ("我在呢", "起晚了", "我没事吗？", "没事，但有点胸痛", "不好"):
