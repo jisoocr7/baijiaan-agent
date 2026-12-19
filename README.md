@@ -100,7 +100,7 @@ uv run --frozen uvicorn baijiaan.api.app:app --host 127.0.0.1 --port 8000
 | 模块 | 当前可用能力 |
 |---|---|
 | [前端客户端](frontend/baijiaanApi.js) | HTTP 与 WebSocket 已通过公网验收。家庭版和演示版界面仍在联调。遇到 401 请看[会话说明](docs/api_contract_v1.md)。 |
-| [米家智能插座 3](hardware/xiaomi_plug_bridge/) | 已完成插座、Home Assistant 与云端的真机联调。其他设备仍在联调。[下载硬件联调包](https://raw.githubusercontent.com/jisoocr7/baijiaan-agent/main/hardware/kits/baijiaan-hardware.zip) · [接线与 Mac 排障](hardware/esp32_c3_sensor_hub/) · [小智 S3 文字网关](hardware/xiaozhi_s3/)。 |
+| [米家智能插座 3](hardware/xiaomi_plug_bridge/) | 已完成插座、Home Assistant 与云端的真机联调。其他设备仍在联调。[下载硬件联调包](https://raw.githubusercontent.com/jisoocr7/baijiaan-agent/main/hardware/kits/baijiaan-hardware.zip) · [接线与烧录](hardware/esp32_c3_sensor_hub/) · [小智 S3 文字网关](hardware/xiaozhi_s3/)。 |
 | 通知与协助 | 支持家庭通道的飞书通知。电话外呼和社区派单为模拟流程，不能代替真实救援服务。 |
 
 ## 在 Agentic Hub 复用

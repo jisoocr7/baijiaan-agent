@@ -113,7 +113,7 @@ uv run --frozen uvicorn baijiaan.api.app:app --host 127.0.0.1 --port 8000
 5. `GET /api/v1/metrics` 查看演示统计。事件分流比例不等于实测模型费用节省比例。
 6. 演示结束后，用同一会话调用 `POST /api/v1/demo/reset?user_id=elder_001` 重置。
 
-硬件联调请使用[新版套件](../hardware/联调必读.md)。在仓库根目录运行 `python scripts/package_hardware.py` 生成包含 C3 工程、Mac 排障卡和 S3 文字网关的压缩包。配置过家庭或网络凭据的本地副本不可直接打包。
+硬件联调请使用[新版套件](../hardware/联调必读.md)。在仓库根目录运行 `python scripts/package_hardware.py` 生成包含 C3 工程、接线与烧录说明和 S3 文字网关的压缩包。配置过家庭或网络凭据的本地副本不可直接打包。
 
 ### 5.3 预设示例输入
 
@@ -174,4 +174,4 @@ uv run python ecosystem_assets/home-assistant-iot-connector/tests/test_iot_conne
 3. **测试米家智能插座时手头只有台灯/手机充电器，功率不到 50W 怎么办？**  
    后端与 `plug_bridge.py` 已统一将通电活动阈值设为 **`>= 5W`**（`5–50W` 标为“低功率通电中”，`>= 50W` 标为“通电烧水中”），插普通台灯即可实时触发活动识别与自动撤警。
 4. **ESP32-C3 烧录后串口监视器看不到日志？**  
-   请在 Arduino IDE「工具」菜单中勾选 **`USB CDC On Boot: Enabled`**，波特率设为 `115200`；Mac 用户端口请选择 `/dev/cu.usbmodem*`。
+   在 Arduino IDE 选择开发板对应的端口，串口监视器设为 `115200`。使用原生 USB 串口时启用 `USB CDC On Boot`，通过串口桥读取 UART0 时关闭该选项。

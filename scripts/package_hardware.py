@@ -9,7 +9,6 @@ S3 = "hardware/xiaozhi_s3/"
 FILES = {
     "hardware/联调必读.md": "先读我.md",
     C3+"README.md": C3+"README.md",
-    C3+"macOS.md": C3+"macOS.md",
     C3+"baijiaan_esp32_c3.ino": C3+"baijiaan_esp32_c3/baijiaan_esp32_c3.ino",
     C3+"sensor_logic.h": C3+"baijiaan_esp32_c3/sensor_logic.h",
     S3+"README.md": S3+"README.md",
