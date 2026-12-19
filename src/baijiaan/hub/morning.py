@@ -9,9 +9,9 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 from uuid import uuid4
 
-from openjiuwen.core.workflow import create_workflow_session
+from openjiuwen.core.workflow import Workflow, create_workflow_session
 
-from baijiaan.agents.escalation_workflow import WAIT, Decision, Observation
+from baijiaan.agents.escalation_workflow import WAIT, Decision, Observation, build_morning_guard_workflow
 from baijiaan.agents.evidence import TOOLS, evidence_scope
 from baijiaan.agents.skill.escalation_engine import is_distress
 from baijiaan.api.mcp_endpoint import RemoteIoTRouter, _IoTEvent
@@ -37,6 +37,7 @@ MESSAGES = {
 
 class MorningGuard:
     def _init_guard(self):
+        self._workflow: Workflow | None = None
         self._locks = defaultdict(asyncio.Lock)
         self._samples = defaultdict(dict)
         self._activity = {}
@@ -46,6 +47,15 @@ class MorningGuard:
         self._jobs = set()
         self._checked = {}
         self.clock = time.time
+
+    @property
+    def workflow(self) -> Workflow:
+        # openJiuwen 0.1.21 creates asyncio.Future objects when building the graph.
+        # Bind them to the serving loop, never an implicit loop at import time.
+        if self._workflow is None:
+            asyncio.get_running_loop()
+            self._workflow = build_morning_guard_workflow()
+        return self._workflow
 
     def _now(self):
         return datetime.fromtimestamp(self.clock(), CST)
@@ -112,6 +122,7 @@ class MorningGuard:
         for task in self._jobs:
             task.cancel()
         await asyncio.gather(*self._jobs, return_exceptions=True)
+        self._workflow = None
 
     def sample(self, event, dev, demo=False):
         uid, payload = event.user_id, event.payload

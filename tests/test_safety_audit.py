@@ -5,6 +5,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
@@ -36,14 +37,32 @@ def config(db, **kwargs):
     return Settings(db_path=db, llm_api_key="", feishu_webhook_url="", mode="sim", **kwargs)
 
 
+class WorkflowLifecycle(unittest.TestCase):
+    def test_sync_construction_and_restart_on_another_loop(self):
+        def exercise():
+            # A fresh worker has no implicit main-thread loop to mask a leak.
+            memory = BaiJiaAnMemoryStore(None)
+            try:
+                hub = BaiJiaAnEventHub(memory, BaiJiaAnAgentBrain(config(None)))
+
+                async def run_once():
+                    try:
+                        workflow = hub.workflow
+                        self.assertIs(workflow, hub.workflow)
+                        return workflow
+                    finally:
+                        await hub.close()
+
+                self.assertIsNot(asyncio.run(run_once()), asyncio.run(run_once()))
+            finally:
+                memory.close()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(exercise).result()
+
+
 class IsolatedApi(unittest.TestCase):
     def setUp(self):
-        # openJiuwen 0.1.21 needs a current loop during graph construction.
-        # A preceding IsolatedAsyncioTestCase may have cleared the thread's loop.
-        try:
-            asyncio.get_event_loop()
-        except RuntimeError:
-            self.enterContext(asyncio.Runner())
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.db = Path(tmp.name) / "data.db"

@@ -6,7 +6,6 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
-from baijiaan.agents.escalation_workflow import build_morning_guard_workflow
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
 from baijiaan.memory.store import BaiJiaAnMemoryStore, scrub_forbidden_fields
 from baijiaan.schemas.events import StandardEvent
@@ -38,7 +37,6 @@ class BaiJiaAnEventHub(MorningGuard):
     ) -> None:
         self.memory = memory_store
         self.brain = agent_brain
-        self.workflow = build_morning_guard_workflow()
         self._on_broadcast = on_broadcast
         self._on_notify_child = on_notify_child
 
