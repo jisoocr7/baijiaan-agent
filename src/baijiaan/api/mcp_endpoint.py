@@ -242,7 +242,7 @@ def _jsonrpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
-def create_mcp_router(router_engine: RemoteIoTRouter | None = None) -> APIRouter:
+def create_mcp_router(router_engine: RemoteIoTRouter | None = None, *, trace_context=None) -> APIRouter:
     mcp_router = APIRouter(tags=["MCP Connector"])
     engine = router_engine or RemoteIoTRouter(freeze_window=3)
 
@@ -393,7 +393,15 @@ def create_mcp_router(router_engine: RemoteIoTRouter | None = None) -> APIRouter
                 return Response(status_code=202, headers=headers)
             return JSONResponse(responses, headers=headers)
 
+        record = None
+        if trace_context and request.headers.get("X-BaiJiaAn-Alert"):
+            record = trace_context(request)
+        started = time.perf_counter()
         resp = _handle_one(body)
+        if record and resp and isinstance(body, dict) and body.get("method") == "tools/call":
+            result = resp.get("result", {})
+            if result.get("isError") is False:
+                record(body["params"]["name"], round((time.perf_counter() - started) * 1000, 3))
         if resp is None:
             return Response(status_code=202, headers=headers)
         return JSONResponse(resp, headers=headers)

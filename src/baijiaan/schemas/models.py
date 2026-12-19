@@ -73,6 +73,11 @@ class DeviceStatus(BaseModel):
     last_value: str = ""
     last_seen: str = ""
     is_real_hardware: bool = False
+    source_kind: Literal["sample", "hardware", "simulated"] = "sample"
+    power_w: float | None = None
+    sample_ts: float | None = None
+    last_event: str = ""
+    liveness: Literal["unknown", "fresh", "stale", "offline", "fault"] = "unknown"
 
 
 class TimelineItem(BaseModel):
@@ -93,6 +98,12 @@ class ActiveAlert(BaseModel):
     resolved: bool = False
     deadline: float | None = None
     simulated: bool = False
+    interactive: bool = False
+    accelerated: bool = False
+    owner: Literal["unassigned", "family"] = "unassigned"
+    visit: Literal["none", "requested", "accepted", "arrived", "unavailable", "backup"] = "none"
+    handling: str = ""
+    outcome: str = ""
 
 
 class AgentTrace(BaseModel):
@@ -134,7 +145,17 @@ class ConsentConfig(BaseModel):
     child_share_summary_only: bool = True
 
 
+class Interaction(BaseModel):
+    interaction_state: Literal["idle", "greeting", "listening", "thinking", "safe", "concerned", "emergency"] = "idle"
+    awaiting_reply: bool = False
+    alert_level: int = 0
+    alert_id: str | None = None
+    voice_tts_text: str = ""
+    utterance_id: str | None = None
+
+
 class DashboardSnapshot(BaseModel):
+    interaction: Interaction = Field(default_factory=Interaction)
     elder: ElderProfile
     devices: list[DeviceStatus]
     active_alert: Optional[ActiveAlert] = None
@@ -153,6 +174,7 @@ class EventResponse(BaseModel):
     active_alert: Optional[ActiveAlert] = None
     traces: list[AgentTrace] = Field(default_factory=list)
     feishu_notified: bool = False
+    interaction: Interaction | None = None
 
 
 class ElderReplyRequest(BaseModel):
@@ -161,8 +183,13 @@ class ElderReplyRequest(BaseModel):
 
 
 class ChildActionRequest(BaseModel):
-    action: Literal["callback_confirmed_safe", "request_neighbor_visit", "dismiss"]
+    action: Literal[
+        "callback_confirmed_safe", "request_neighbor_visit", "dismiss", "take_over",
+        "callback_no_answer", "neighbor_accepted", "neighbor_arrived", "neighbor_unavailable",
+        "request_backup", "report_emergency", "confirm_resolution",
+    ]
     note: str = Field(default="", max_length=512)
+    outcome: Literal["safe", "professional", "handled"] | None = None
 
 
 class ConsentUpdateRequest(BaseModel):

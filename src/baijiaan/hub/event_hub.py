@@ -20,12 +20,13 @@ from baijiaan.schemas.models import (
 )
 
 from .morning import MorningGuard
+from .interaction import InteractionMixin, VISITS
 
 BroadcastCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
 NotifyChildCallback = Callable[[ActiveAlert, str], Awaitable[dict[str, Any]]]
 
 
-class BaiJiaAnEventHub(MorningGuard):
+class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
     """Core orchestrator bridging hardware/simulated events with openJiuwen multi-agent brain."""
 
     def __init__(
@@ -52,6 +53,7 @@ class BaiJiaAnEventHub(MorningGuard):
             "guardrail_blocked": 0,
         }
         self._init_guard()
+        self._init_interactions()
         self._ensure_user("elder_001")
 
     def _now_hms(self) -> str:
@@ -158,6 +160,7 @@ class BaiJiaAnEventHub(MorningGuard):
         return trace
 
     async def _broadcast(self, user_id: str, event_kind: str, data: dict[str, Any]) -> None:
+        self.annotate(user_id, event_kind, data)
         if self._on_broadcast is not None:
             await self._on_broadcast(user_id, {"kind": event_kind, "ts": self._now_hms(), **data})
 
@@ -171,7 +174,11 @@ class BaiJiaAnEventHub(MorningGuard):
 
     def get_snapshot(self, user_id: str = "elder_001") -> DashboardSnapshot:
         self._ensure_user(user_id)
+        for device in self._devices[user_id].values():
+            if device.sample_ts is not None and self.clock() - device.sample_ts > 300 and device.liveness == "fresh":
+                device.liveness = "stale"
         return DashboardSnapshot(
+            interaction=self.interaction(user_id),
             elder=self.memory.get_profile(user_id),
             devices=list(self._devices[user_id].values()),
             active_alert=self._alerts.get(user_id),
@@ -185,15 +192,25 @@ class BaiJiaAnEventHub(MorningGuard):
         self._ensure_user(event.user_id)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         payload = event.payload
-        is_real = bool(payload.get("is_real_hardware", False))
+        is_real = payload.get("is_real_hardware") is True
         devices = self._devices[event.user_id]
 
+        if event.type in ("co_alarm", "gas_alarm", "smoke_alarm"):
+            name = {"co_alarm": "一氧化碳", "gas_alarm": "燃气", "smoke_alarm": "烟雾"}[event.type]
+            devices[event.type] = DeviceStatus(
+                device_id=event.type, type=event.type, name=name + "传感器", last_seen=now,
+                last_value="收到报警信号", self_check_note="仅收到报警，未提供自检数据",
+                sample_ts=self.clock(), last_event=event.type, is_real_hardware=is_real,
+                source_kind="hardware" if is_real else "simulated", liveness="unknown",
+            )
+            return devices[event.type]
         if event.type == "power":
             dev = devices["kettle_plug_01"]
             raw_state = str(payload.get("state", "")).strip().lower()
             is_offline = (payload.get("online") is False) or raw_state in ("offline", "unavailable", "unknown")
             dev.last_seen = now
-            dev.is_real_hardware = is_real or dev.is_real_hardware
+            dev.is_real_hardware = is_real
+            dev.power_w = None if is_offline else float(payload.get("power_w", 0))
             if is_offline:
                 dev.online = False
                 dev.self_check_ok = False
@@ -219,7 +236,7 @@ class BaiJiaAnEventHub(MorningGuard):
             is_open = bool(payload.get("is_open", True))
             dev.online = True
             dev.last_seen = now
-            dev.is_real_hardware = is_real or dev.is_real_hardware
+            dev.is_real_hardware = is_real
             dev.last_value = "已打开" if is_open else "已关闭"
             return dev
 
@@ -229,7 +246,7 @@ class BaiJiaAnEventHub(MorningGuard):
             occupied = bool(payload.get("occupied", True))
             dev.online = True
             dev.last_seen = now
-            dev.is_real_hardware = is_real or dev.is_real_hardware
+            dev.is_real_hardware = is_real
             dev.self_check_ok = True
             dev.self_check_note = "辅助信号"
             dev.last_value = f"{'有人' if occupied else '无人'}（能量值 {energy:.0f}）"
@@ -273,6 +290,8 @@ class BaiJiaAnEventHub(MorningGuard):
             }[event.type]
             sos = event.type in ("voice_sos", "sos_button")
             voice_msg = ("已收到求助，正在联系家人。" if sos else f"紧急提醒！{room}检测到{alarm_label}！")
+            if sos and self.memory.is_demo:
+                voice_msg = "已收到模拟求助，本次演示不会实际联系家人。"
             alert = ActiveAlert(
                 user_id=event.user_id,
                 simulated=demo,
@@ -313,7 +332,7 @@ class BaiJiaAnEventHub(MorningGuard):
             try:
                 await asyncio.sleep(0)
             finally:
-                if not demo and self._alerts.get(event.user_id) is alert:
+                if self._alerts.get(event.user_id) is alert:
                     self.persist_alert(event.user_id, alert, traces)
             jobs = [push]
             if self._on_notify_child:
@@ -463,8 +482,13 @@ class BaiJiaAnEventHub(MorningGuard):
                     event_id=event.event_id, route="guardrail_blocked" if res.guardrail_flagged else "openjiuwen_agent",
                     summary="紧急告警处理中，已保留原有告警", active_alert=current, traces=traces
                 )
+            if current and current.interactive and not current.resolved:
+                return EventResponse(event_id=event.event_id, route="openjiuwen_agent",
+                                     summary="保留正在进行的互动", active_alert=current, traces=traces)
             if not current or current.resolved or current.category == "scam_risk" or current.simulated:
                 self._alerts[event.user_id] = alert
+                if demo:
+                    self.persist_alert(event.user_id, alert, traces)
                 self._devices[event.user_id]["xiaozhi_speaker_01"].last_value = "中立第三方防诈温和提醒"
             feishu_sent = False
             if self._on_notify_child:
@@ -498,6 +522,10 @@ class BaiJiaAnEventHub(MorningGuard):
         if alert is None or alert.resolved or alert_id not in ("latest", alert.alert_id):
             return {"ok": False, "message": "当前无活跃告警"}
 
+        if req.action in VISITS or req.action in ("take_over", "callback_no_answer", "report_emergency", "confirm_resolution"):
+            return await self.coordinate(user_id, alert, req)
+        if req.action == "request_neighbor_visit" and alert.visit != "none":
+            return {"ok": False, "message": "已请求协助"}
         if alert.category == "morning_anomaly":
             return await self.morning_child(user_id, alert, req)
         if alert.category in ("sos", "emergency") and req.action == "dismiss":
@@ -505,10 +533,12 @@ class BaiJiaAnEventHub(MorningGuard):
         if req.action == "callback_confirmed_safe":
             alert.resolved = True
             alert.status = "CONFIRMED_SAFE_BY_CHILD"
+            alert.outcome = "safe"
             alert.timeline.append(TimelineItem(time=self._now_hm(), text=f"{profile.child_name} 回拨确认老人安全，解除本次告警"))
             self.memory.add_memory(user_id, "episode", f"子女回拨确认安全：{req.note or '状态良好'}")
         elif req.action == "request_neighbor_visit":
             alert.level = 4
+            alert.visit = "requested"
             alert.status = "NEIGHBOR_DISPATCHED"
             alert.timeline.append(TimelineItem(time=self._now_hm(), text=f"子女一键求助 → 已派发上门核实工单给 {profile.neighbor_name}"))
             self.memory.add_memory(user_id, "episode", f"已派发 {profile.neighbor_name} 上门核实。")
@@ -517,8 +547,7 @@ class BaiJiaAnEventHub(MorningGuard):
             alert.status = "DISMISSED_BY_CHILD"
             alert.timeline.append(TimelineItem(time=self._now_hm(), text="子女手动忽略/结束本次提醒"))
 
-        if alert.category in ("sos", "emergency"):
-            self.memory.save_guard(user_id, alert)
+        self.memory.save_guard(user_id, alert)
         trace = self._add_trace(
             user_id,
             "子女端协同确认",
@@ -731,6 +760,8 @@ class BaiJiaAnEventHub(MorningGuard):
         }
 
     def expire_demo(self, uid):
+        self._speech.pop(uid, None)
+        self._audit.pop(uid, None)
         self.memory.expire_demo(uid)
         self._cancel(uid)
         for data in (self._devices,self._alerts,self._traces,self._weekly_brief,self._routers,
@@ -740,9 +771,13 @@ class BaiJiaAnEventHub(MorningGuard):
     def reset_demo_state(self, user_id: str = "elder_001") -> dict[str, Any]:
         """Reset transient demo alerts/devices cleanly for repeated filming or judge runs."""
         current = self._alerts.get(user_id)
-        if current and not current.resolved and not current.simulated and current.category != "scam_risk":
+        if current and not current.resolved and not current.simulated and current.category != "scam_risk" and not self.memory.is_demo:
             return {"ok": False, "message": "存在未处理真实告警"}
         self._cancel(user_id)
+        self._speech.pop(user_id, None)
+        self._audit.pop(user_id, None)
+        if self.memory.is_demo:
+            self.memory.clear_cases(user_id)
         self._routers.pop(user_id, None)
         self._activity.pop(user_id, None)
         self._samples.pop(user_id, None)

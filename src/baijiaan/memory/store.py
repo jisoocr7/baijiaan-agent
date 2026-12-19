@@ -68,13 +68,18 @@ class BaiJiaAnMemoryStore:
         if self._volatile is None:
             raise RuntimeError("Only volatile demo data can expire")
         with self._connect() as conn:
-            for table in ("guard_state","guard_check_day","morning_activity","memories","consents","elder_profiles"):
+            for table in ("case_history","guard_state","guard_check_day","morning_activity","memories","consents","elder_profiles"):
                 conn.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
 
     def _init_db(self) -> None:
         with self._connect() as conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS case_history (
+                    user_id TEXT, alert_id TEXT, category TEXT, status TEXT, resolved INTEGER,
+                    outcome TEXT, handling TEXT, visit TEXT, updated INTEGER,
+                    PRIMARY KEY(user_id,alert_id)
+                );
                 CREATE TABLE IF NOT EXISTS guard_state (
                     user_id TEXT PRIMARY KEY, alert TEXT NOT NULL, deadline REAL
                 );
@@ -251,8 +256,36 @@ class BaiJiaAnMemoryStore:
         items = [m for m in self.list_memories(user_id) if m.category in ("profile", "baseline")][:limit]
         return "\n".join(f"- [{m.category}] {m.content}" for m in items)
 
+    @property
+    def is_demo(self):
+        return self._volatile is not None
+
+    def case_history(self, uid):
+        with self._connect() as conn:
+            rows = conn.execute("""SELECT alert_id,category,status,resolved,outcome,handling,visit,updated
+                FROM case_history WHERE user_id=? AND updated>=unixepoch()-604800
+                ORDER BY updated DESC,rowid DESC""", (uid,))
+            return [dict(row) for row in rows]
+
+    def clear_cases(self, uid):
+        if self._volatile is None:
+            raise RuntimeError("Only demo history may be reset")
+        with self._connect() as conn:
+            conn.execute("DELETE FROM case_history WHERE user_id=?", (uid,))
+
     def save_guard(self, user_id, alert):
         with self._connect() as conn:
+            if alert is not None and (not alert.simulated or self._volatile is not None):
+                # A household has one active alert. Replacing it is not a safety confirmation.
+                conn.execute("""UPDATE case_history SET resolved=1, status='SUPERSEDED', outcome='superseded'
+                    WHERE user_id=? AND resolved=0 AND alert_id<>?""", (user_id, alert.alert_id))
+                conn.execute("""INSERT OR REPLACE INTO case_history VALUES(?,?,?,?,?,?,?,?,unixepoch())""",
+                             (user_id, alert.alert_id, alert.category, alert.status, int(alert.resolved),
+                              alert.outcome, alert.handling, alert.visit))
+                conn.execute("DELETE FROM case_history WHERE updated < unixepoch()-604800")
+                conn.execute("""DELETE FROM case_history WHERE user_id=? AND rowid NOT IN
+                    (SELECT rowid FROM case_history WHERE user_id=? ORDER BY rowid DESC LIMIT 100)""",
+                             (user_id, user_id))
             if alert is None or alert.resolved or alert.simulated:
                 conn.execute("DELETE FROM guard_state WHERE user_id=?", (user_id,))
             else:

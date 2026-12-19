@@ -141,6 +141,10 @@ class MorningGuard:
             dev.self_check_ok = False
             if event.type == "door_open" or (dev.online and event.type != "presence"):
                 dev.self_check_note = "device_fault：设备离线或读数冻结"
+        dev.source_kind = "hardware" if dev.is_real_hardware else "simulated"
+        dev.sample_ts = at.timestamp()
+        dev.last_event = event.type
+        dev.liveness = "offline" if not dev.online else "fault" if not dev.self_check_ok else "fresh"
         if demo:
             return False
         self._samples[uid][event.type] = (at.timestamp(), dev.self_check_ok, dev.last_value)
@@ -221,8 +225,15 @@ class MorningGuard:
     async def _apply(self, uid, decision, alert, traces, kind="morning_guard", voice=""):
         alert.level = max(1, decision.level)
         alert.status, alert.resolved = decision.status, decision.resolved
-        alert.deadline = self.clock() + decision.delay if decision.delay and not alert.simulated else None
+        delay = decision.delay
+        if delay and alert.interactive and alert.accelerated:
+            delay = {1: 30, 2: 15, 3: 45}[alert.level]
+        alert.deadline = self.clock() + delay if delay and (alert.interactive or not alert.simulated) else None
+        if decision.status == "NEIGHBOR_VISIT_REQUESTED":
+            alert.visit = "requested"
         alert.title = MESSAGES[decision.status]
+        if decision.status in ("RESOLVED_BY_ELDER", "CONFIRMED_SAFE_BY_CHILD"):
+            alert.outcome = "safe"
         alert.timeline.append(TimelineItem(time=self._now_hm(), text=alert.title))
         self._alerts[uid] = alert
         self._schedule(alert)
@@ -294,7 +305,7 @@ class MorningGuard:
     async def activity(self, uid, traces):
         async with self._locks[uid]:
             a = self._alerts.get(uid)
-            if not a or a.resolved or a.category != "morning_anomaly" or a.level == 4:
+            if not a or a.resolved or a.category != "morning_anomaly" or a.level == 4 or a.interactive:
                 return
             d = await self._transition(
                 uid, Observation(action="activity", normal=True, level=a.level), traces
@@ -302,7 +313,7 @@ class MorningGuard:
             if self._alerts.get(uid) is a:
                 await self._apply(uid, d, a, traces)
 
-    async def morning(self, event, demo=False):
+    async def morning(self, event, demo=False, *, interactive=False, accelerated=False):
         uid = event.user_id
         traces = []
 
@@ -319,7 +330,10 @@ class MorningGuard:
 
         async with self._locks[uid]:
             previous = self._alerts.get(uid)
-            if demo and previous and not previous.simulated and not previous.resolved:
+            if (previous and previous.interactive and not previous.resolved and not demo
+                    and not is_distress(str(event.payload.get("simulated_voice_reply") or ""))):
+                return response("已有待处理互动")
+            if demo and previous and (interactive or not previous.simulated or previous.interactive) and not previous.resolved:
                 return response("已有待处理真实事件")
             reply = str(event.payload.get("simulated_voice_reply") or "").strip()
             if (
@@ -337,6 +351,8 @@ class MorningGuard:
             values, obs = self.evidence(uid, profile, demo)
             obs.reply = reply
             self.metrics["openjiuwen_agent"] += 1
+            if interactive:
+                await self._broadcast(uid, "thinking", {})
             d = await self._transition(uid, obs, traces)
             if d.level == 0:
                 return response(MESSAGES[d.status])
@@ -379,11 +395,12 @@ class MorningGuard:
                 if current.normal or current.fault:
                     d = await self._transition(uid, current, traces)
                     return response(MESSAGES[d.status])
-            alert = ActiveAlert(user_id=uid, title=MESSAGES[d.status], voice_prompt=voice, simulated=demo)
+            alert = ActiveAlert(user_id=uid, title=MESSAGES[d.status], voice_prompt=voice, simulated=demo,
+                                interactive=interactive, accelerated=accelerated)
             sent = await self._apply(uid, d, alert, traces, voice=voice)
             if d.status == "RESOLVED_BY_ELDER" and not demo:
                 self.memory.add_memory(uid, "feedback", "本人确认平安：" + reply[:100])
-            if demo and not reply:
+            if demo and not reply and not interactive:
                 for _ in range(2):
                     d = await self._transition(
                         uid, Observation(action="timeout", level=alert.level), traces
@@ -412,6 +429,8 @@ class MorningGuard:
             }
         if not a or a.resolved or a.category != "morning_anomaly" or alert_id not in ("latest", a.alert_id):
             return {"ok": False, "message": "没有匹配的晨间提醒"}
+        if a.interactive:
+            await self._broadcast(uid, "thinking", {})
         parsed, res = await self.brain.classify_elder_reply(self.memory.get_profile(uid), text)
         async with self._locks[uid]:
             if self._alerts.get(uid) is not a or a.resolved:
@@ -445,7 +464,8 @@ class MorningGuard:
                 await self._broadcast(
                     uid,
                     "elder_reply",
-                    {"alert": a.model_dump(), "voice_tts_text": voice, "trace": traces[-1].model_dump()},
+                    {"alert": a.model_dump(), "voice_tts_text": voice, "trace": traces[-1].model_dump(),
+                     "traces": [t.model_dump() for t in traces]},
                 )
             return {
                 "ok": True,
@@ -459,6 +479,8 @@ class MorningGuard:
         async with self._locks[uid]:
             if self._alerts.get(uid) is not a or a.resolved:
                 return {"ok": False, "message": "提醒已变更"}
+            if req.action == "request_neighbor_visit" and a.visit != "none":
+                return {"ok": False, "message": "已请求协助"}
             traces = []
             d = await self._transition(
                 uid, Observation(action=req.action, level=a.level, protected=a.status == DISTRESS), traces

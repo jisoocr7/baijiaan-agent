@@ -30,6 +30,7 @@ from baijiaan.api.rate_limit import PublicQuotaGuard
 from baijiaan.config import Settings, get_settings
 from baijiaan.hub.event_hub import BaiJiaAnEventHub
 from baijiaan.memory.store import BaiJiaAnMemoryStore
+from baijiaan.schemas.events import StandardEvent
 from baijiaan.schemas.models import (
     ChildActionRequest,
     ConsentConfig,
@@ -130,7 +131,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     )
 
     # Mount standards-compliant Streamable HTTP MCP endpoint (/mcp) for Agentic Hub remote-mcp connector
-    app.include_router(create_mcp_router())
+    def trace_context(request):
+        uid = authorize(request, HOME, demo_only=True)
+        alert_id = request.headers["X-BaiJiaAn-Alert"]
+        active = demo._alerts.get(uid)
+        if not active or active.alert_id != alert_id:
+            raise HTTPException(404, "Unknown alert")
+        _enforce_rate(request)
+
+        def record(name, elapsed):
+            demo._audit[uid].append(dict(alert_id=alert_id, source="mcp", kind="tools/call",
+                                        stage=name, latency_ms=elapsed, ts=demo._now_hms(),
+                                        status="completed", tool_calls=[name]))
+        return record
+
+    app.include_router(create_mcp_router(trace_context=trace_context))
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -223,7 +238,51 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/api/v1/weekly-report/{user_id}")
     async def get_weekly_report(request: Request, user_id: str = "elder_001") -> dict[str, Any]:
         user_id = authorize(request, user_id)
-        return channel(user_id).get_weekly_report(user_id)
+        hub_for_user = channel(user_id)
+        return {**hub_for_user.get_weekly_report(user_id), "cases": hub_for_user.case_summary(user_id)}
+
+    @app.get("/api/v1/history/{user_id}")
+    async def history(request: Request, user_id: str):
+        uid = authorize(request, user_id)
+        return channel(uid).case_summary(uid)
+
+    @app.post("/api/v1/demo/session")
+    async def join_demo(request: Request):
+        # Session secrets are generated on the client. Return only a non-secret handle.
+        uid = authorize(request, HOME, demo_only=True)
+        return {"session_id": uid, "idle_seconds": 7200, "silent": True,
+                "snapshot": demo.get_snapshot(uid)}
+
+    @app.get("/api/v1/demo/trace/{alert_id}")
+    async def demo_trace(request: Request, alert_id: str):
+        uid = authorize(request, HOME, demo_only=True)
+        entries = [e for e in demo._audit.get(uid, ()) if e["alert_id"] == alert_id]
+        if not entries:
+            raise HTTPException(404, "Unknown alert")
+        return {"alert_id": alert_id, "steps": entries}
+
+    @app.post("/api/v1/demo/interactive/start")
+    async def interactive_start(request: Request, accelerated: bool = True) -> EventResponse:
+        uid = authorize(request, HOME, demo_only=True)
+        current = demo._alerts.get(uid)
+        if uid in demo._starting or (current and not current.resolved):
+            raise HTTPException(409, "Finish or reset the current demo first")
+        if not demo.memory.get_consent(uid).basic_guard:
+            raise HTTPException(409, "Basic guard paused")
+        _enforce_rate(request, uses_llm=True)
+        demo._starting.add(uid)
+        try:
+            demo._ensure_user(uid)
+            event = StandardEvent(user_id=uid, source="interactive_demo", type="morning_check")
+            demo.metrics["total_events"] += 1
+            result = await demo.morning(event, demo=True, interactive=True, accelerated=accelerated)
+            if not result.active_alert or not result.active_alert.interactive:
+                raise HTTPException(409, "Alert changed")
+            result.interaction = demo.interaction(uid)
+            result.interaction.interaction_state = "greeting"
+            return result
+        finally:
+            demo._starting.discard(uid)
 
     @app.post("/api/v1/events", response_model=EventResponse)
     async def ingest_event(
@@ -263,7 +322,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             and req.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")
         ):
             _enforce_rate(request, uses_llm=uses_llm, home=req.user_id == HOME)
-        result = await channel(req.user_id).ingest_event(req.to_standard_event())
+        hub_for_event = channel(req.user_id)
+        result = await hub_for_event.ingest_event(req.to_standard_event())
+        result.interaction = hub_for_event.interaction(req.user_id)
         if req.user_id == legacy_plug:
             result.summary = "未配对插座，仅在隔离区接收。" + result.summary
         return result
@@ -273,10 +334,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         request: Request, scenario_id: str, user_id: str = "elder_001"
     ) -> dict[str, Any]:
         user_id = authorize(request, user_id, demo_only=True)
+        active = demo._alerts.get(user_id)
+        if user_id in demo._starting or (active and active.interactive and not active.resolved):
+            raise HTTPException(409, "Finish or reset the interactive demo first")
         uses_llm = scenario_id not in ("co_emergency_bypass", "mmwave_self_check_fault")
         _enforce_rate(request, uses_llm=uses_llm)
         try:
-            return await demo.trigger_preset_scenario(scenario_id, user_id=user_id)
+            result = await demo.trigger_preset_scenario(scenario_id, user_id=user_id)
+            return {**result, "interaction": demo.interaction(user_id).model_dump()}
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -292,7 +357,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(409, "Specific alert identifier required")
         if user_id != HOME or not is_distress(req.reply_text):
             _enforce_rate(request, uses_llm=not is_distress(req.reply_text), home=user_id == HOME)
-        return await channel(user_id).handle_elder_reply(alert_id, req, user_id=user_id)
+        service = channel(user_id)
+        result = await service.handle_elder_reply(alert_id, req, user_id=user_id)
+        return {**result, "interaction": service.interaction(user_id).model_dump()}
 
     @app.post("/api/v1/alerts/{alert_id}/child-action")
     async def child_action(
@@ -301,12 +368,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         user_id = authorize(request, user_id)
         if user_id == HOME and alert_id == "latest":
             raise HTTPException(409, "Specific alert identifier required")
-        return await channel(user_id).handle_child_action(alert_id, req, user_id=user_id)
+        if user_id != HOME:
+            _enforce_rate(request)
+        service = channel(user_id)
+        result = await service.handle_child_action(alert_id, req, user_id=user_id)
+        return {**result, "interaction": service.interaction(user_id).model_dump()}
 
     @app.post("/api/v1/demo/reset")
     async def reset_demo(request: Request, user_id: str = "elder_001") -> dict[str, Any]:
         user_id = authorize(request, user_id, demo_only=True)
-        return demo.reset_demo_state(user_id=user_id)
+        if user_id in demo._starting:
+            raise HTTPException(409, "Start in progress")
+        result = demo.reset_demo_state(user_id=user_id)
+        if result["ok"]:
+            await ws_manager.broadcast(user_id, {"kind": "reset", "data": demo.get_snapshot(user_id).model_dump()})
+        return result
 
     @app.get("/api/v1/memory/{user_id}", response_model=list[MemoryItem])
     async def list_memories(request: Request, user_id: str = "elder_001") -> list[MemoryItem]:

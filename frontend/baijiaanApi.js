@@ -1,7 +1,7 @@
 /**
  * 百家安（BaiJiaAn）前端公网联调 API 轻量封装（零第三方依赖，ES Module）
  *
- * 阿里云公网后端（24h 在线，已开启 CORS 跨域，支持 localhost 直接调用）：
+ * 阿里云公网后端（演示服务，支持 localhost 开发来源）：
  *   Base URL : http://47.110.151.209:8000
  *   接口文档  : http://47.110.151.209:8000/docs
  */
@@ -44,7 +44,7 @@ export function getHealth(baseUrl = DEFAULT_BASE_URL) {
   return request("/health", { method: "GET" }, baseUrl);
 }
 
-/** 2. 获取首页全量快照（老人信息、5个设备实时真机状态、当前告警时间线、AgentTrace、省Token指标、隐私开关） */
+/** 2. 获取首页全量快照（老人信息、设备上报和数据来源、当前告警时间线、AgentTrace、省Token指标、隐私开关） */
 export function getDashboard(userId = DEFAULT_USER_ID, baseUrl = DEFAULT_BASE_URL) {
   return request(`/api/v1/dashboard/${encodeURIComponent(userId)}`, { method: "GET" }, baseUrl);
 }
@@ -72,7 +72,7 @@ export function sendElderReply(alertId, replyText, channel = "web_sim", userId =
   );
 }
 
-/** 6. 子女端操作：action 可选 "callback_confirmed_safe" | "request_neighbor_visit" | "dismiss" */
+/** 6. 子女端操作：动作枚举见接口契约 */
 export function sendChildAction(alertId, action, note = "", userId = DEFAULT_USER_ID, baseUrl = DEFAULT_BASE_URL) {
   return request(
     `/api/v1/alerts/${encodeURIComponent(alertId)}/child-action?user_id=${encodeURIComponent(userId)}`,
@@ -153,11 +153,98 @@ export function connectEventsSocket(onMessage, userId = DEFAULT_USER_ID, baseUrl
   const ws = new WebSocket(`${wsBase}/ws/events/${encodeURIComponent(userId)}`, "bja.demo.v1");
   ws.addEventListener("open", () => ws.send(key), { once: true });
   ws.onmessage = (evt) => {
-    try {
-      onMessage && onMessage(JSON.parse(evt.data));
-    } catch (_) {
-      // ignore non-json frames
-    }
+    let frame;
+    try { frame = JSON.parse(evt.data); } catch { return; }
+    onMessage?.(frame);
   };
   return ws;
+}
+
+// 同源三端显式调用，普通演示仍保持标签页隔离。只保存临时演示凭据。
+const roomName = base => "bja.demo.v1." + new URL(base).origin;
+export async function joinDemoSession(baseUrl = DEFAULT_BASE_URL) {
+  const name = roomName(baseUrl);
+  const prepare = async () => {
+    let room;
+    try { room = JSON.parse(localStorage.getItem(name)); } catch {}
+    if (room?.expires > Date.now() && /^[0-9a-f]{32}$/.test(room.key)) {
+      useDemoSession(room.key);
+    } else {
+      session = undefined;
+      localStorage.setItem(name, JSON.stringify({key: demoSession(), expires: Date.now() + 7200000}));
+    }
+  };
+  if (globalThis.navigator?.locks) await navigator.locks.request(name, prepare);
+  else await prepare();
+  return request("/api/v1/demo/session", {method: "POST"}, baseUrl);
+}
+
+// 先关闭订阅，再退出并关闭其余演示页面。不会删除服务器上的家庭数据。
+export function leaveDemoSession(baseUrl = DEFAULT_BASE_URL) {
+  const name = roomName(baseUrl);
+  if (JSON.parse(localStorage.getItem(name))?.key === session) localStorage.removeItem(name);
+  session = undefined;
+}
+
+export function startInteractive(accelerated = true, baseUrl = DEFAULT_BASE_URL) {
+  return request("/api/v1/demo/interactive/start?accelerated=" + Boolean(accelerated),
+    {method: "POST"}, baseUrl);
+}
+
+export function sendSOS(baseUrl = DEFAULT_BASE_URL) {
+  return request("/api/v1/events", {method: "POST", body: JSON.stringify({
+    source: "web_sim", type: "sos_button", payload: {}
+  })}, baseUrl);
+}
+
+export function getDemoTrace(alertId, baseUrl = DEFAULT_BASE_URL) {
+  return request("/api/v1/demo/trace/" + encodeURIComponent(alertId), {method: "GET"}, baseUrl);
+}
+
+// 显式查询连接器统计；不把内部工具调用冒充 MCP 通信。
+export function inspectMcp(alertId, baseUrl = DEFAULT_BASE_URL) {
+  return request("/mcp", {
+    method: "POST", headers: {"X-BaiJiaAn-Alert": alertId},
+    body: JSON.stringify({jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: {name: "get_iot_routing_metrics", arguments: {}}})
+  }, baseUrl);
+}
+
+export function getCaseHistory(baseUrl = DEFAULT_BASE_URL) {
+  return request("/api/v1/history/elder_001", {method: "GET"}, baseUrl);
+}
+
+export function confirmResolution(alertId, outcome, baseUrl = DEFAULT_BASE_URL) {
+  return request("/api/v1/alerts/" + encodeURIComponent(alertId) + "/child-action",
+    {method: "POST", body: JSON.stringify({action: "confirm_resolution", outcome})}, baseUrl);
+}
+
+// 所有端都可订阅，只有老人端传入 onVoice。重连快照只恢复界面，不重播旧问候。
+export function watchDemo(onFrame, {onVoice, onStatus, baseUrl = DEFAULT_BASE_URL} = {}) {
+  const key = demoSession();
+  let socket, retry, closed = false, delay = 500;
+  const seen = new Set();
+  function connect() {
+    if (closed || key !== session) return;
+    socket = connectEventsSocket(frame => {
+      if (closed || key !== session) return;
+      const view = frame.interaction ?? frame.data?.interaction;
+      onFrame(frame, view);
+      const id = view?.utterance_id;
+      if (!id || !onVoice || seen.has(id) || !frame.voice_tts_text) return;
+      seen.add(id);
+      if (seen.size > 128) seen.delete(seen.values().next().value);
+      onVoice(view.voice_tts_text, view);
+    }, DEFAULT_USER_ID, baseUrl);
+    socket.addEventListener("open", () => { delay = 500; onStatus?.("online"); });
+    socket.addEventListener("close", event => {
+      if (closed || key !== session) return;
+      if (event.code === 1008) { onStatus?.("unauthorized"); return; }
+      onStatus?.("reconnecting");
+      retry = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 10000);
+    });
+  }
+  connect();
+  return () => { closed = true; clearTimeout(retry); socket?.close(); };
 }
