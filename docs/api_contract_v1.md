@@ -5,6 +5,8 @@
 
 ---
 
+[实时问安与三端联调](interactive.md) · [演示客户端](../frontend/baijiaanApi.js)
+
 ## 一、基础约定
 
 - **Base URL**：
@@ -172,13 +174,17 @@ const [dashboard, weeklyReport, memories] = await Promise.all([
 
 ### 4. 老人语音/电视快捷回应：`POST /api/v1/alerts/{alert_id}/elder-reply`
 ```json
-{ "reply_text": "我今天起晚了，好着呢", "channel": "xiaozhi_voice | tv_remote | web_sim" }
+{ "reply_text": "我今天起晚了，好着呢", "channel": "web_sim" }
 ```
 
-### 5. 子女端操作（立即回拨 / 一键联系邻居 / 解除告警）：`POST /api/v1/alerts/{alert_id}/child-action`
+channel 可选 `web_sim`、`xiaozhi_voice`、`tv_remote`。求助无需等待问安，可直接调用 `sendSOS()`。
+
+### 5. 子女端接手、回拨、协助与结案：`POST /api/v1/alerts/{alert_id}/child-action`
 ```json
-{ "action": "callback_confirmed_safe | request_neighbor_visit | dismiss" }
+{ "action": "take_over" }
 ```
+
+保留 callback_confirmed_safe、request_neighbor_visit、dismiss。新增动作、结案结果和历史见[处置流程](interactive.md)。
 
 ### 6. 长期记忆查看与隐私一键删除（呼应隐私合规卖点）
 - `GET /api/v1/memory/{user_id}`：返回作息基线、称呼方言画像、情景记忆条目列表（每条含 `mem_id`、`category`、`content`、`updated_at`）。

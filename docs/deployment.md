@@ -101,6 +101,10 @@ uv run --frozen uvicorn baijiaan.api.app:app --host 127.0.0.1 --port 8000
 
 ### 5.2 体验流程
 
+需要现场回应时，按[三端联调指南](interactive.md)启动实时问安。服务重启会清空内存演示会话，先核对家庭告警状态并备份 SQLite。冷启动期间应先等待 /health 可用，再检查 /openapi.json 中的实时入口与 demo/session 返回的 silent 标记。仅凭服务进程在运行无法判断接口已就绪。
+
+在仓库根目录运行 `uv run --frozen python scripts/verify_public_cloud.py` 检查七个快捷场景，再运行 `node scripts/verify_interactive.mjs http://47.110.151.209:8000 --live` 检查三路同步和真实工具调用。两项均使用合成演示会话。
+
 使用单个服务进程并保留 SQLite 数据文件。混合模式下，真实插座应上报 `is_real_hardware=true`，功率心跳需在 5 分钟内更新。北京时间 04:00 至 12:00，个人基线后 20 分钟起首次符合条件的功率上报触发每日检查。升级至家属通知前再次检查功率数据，断流转入设备检查。离线测试运行 `uv run --frozen python tests/test_guard_integration.py`。真实模型工具验证运行 `uv run --frozen python scripts/verify_ecosystem.py --live`。
 1. 访问 [场景目录](http://47.110.151.209:8000/api/v1/scenarios)，选择一个场景。
 2. 按 [README 示例](../README.md) 创建临时会话，调用 `POST /api/v1/scenarios/{scenario_id}/trigger`。场景使用独立内存库，群通知被抑制。

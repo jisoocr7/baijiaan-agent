@@ -1,3 +1,7 @@
+实时问安接入 · 2026-12-20
+三个同源页面先 joinDemoSession() 再 watchDemo()，只在老人端绑定 onVoice。控制台 startInteractive()，识别完成后 sendElderReply(alertId, text)，主动求助 sendSOS()。
+完整示例 https://github.com/jisoocr7/baijiaan-agent/blob/main/docs/interactive.md
+
 ============================================================
   百家安（BaiJiaAn）· 前端公网联调速查（给杨海英）
 ============================================================
