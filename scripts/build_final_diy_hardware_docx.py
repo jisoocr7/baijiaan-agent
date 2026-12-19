@@ -85,7 +85,7 @@ BUY_ITEMS = [
         "qty": "1 套",
         "price": "¥6.23\n(免运费)",
         "diff": "★☆☆☆☆（极低）",
-        "time": "约 15 分钟（2 根线直插 GPIO6/GND，固件已写好）",
+        "time": "约 15 分钟（2 根线直插 GPIO4/GND，固件已写好）",
         "shop": "深圳市优信电子科技有限公司（4.9分，以下 4–5 件同店合单！）",
         "links": [
             ("优信电子·有线门磁链接", "https://item.taobao.com/item.htm?id=559253594242"),
@@ -128,12 +128,12 @@ BUY_ITEMS = [
         "tag": "DIY自制\n已焊排针",
         "tag_kind": "green",
         "name": "大按键开关模块（物理紧急求助 / CO 安全测试）",
-        "purpose": "按一下安全触发 Tier-0 高危 0 token 毫秒级直达告警（严禁使用真燃气测试）",
+        "purpose": "短按求助，演示长按 2 秒模拟 CO（严禁使用真燃气测试）",
         "sku": "选「红色 红色帽」（3 脚已焊排针，直插杜邦线）",
         "qty": "1 个",
         "price": "¥1.38\n(合单免邮)",
         "diff": "★☆☆☆☆（极低）",
-        "time": "约 10 分钟（插 3 根杜邦线，按下测飞书紧急卡片）",
+        "time": "约 10 分钟（插 3 根杜邦线，在演示看板核对告警）",
         "shop": "深圳市优信电子科技有限公司（同店合单，沿用原链接）",
         "links": [
             ("优信电子·大按键模块链接", "https://item.taobao.com/item.htm?id=564674095028"),
@@ -556,9 +556,9 @@ def build_docx() -> None:
         doc,
         ["连接模块", "模块引脚", "接 ESP32-C3 引脚", "在百家安中的演示作用"],
         [
-            ["HLK-LD2410C 毫米波雷达", "VCC / GND / TX / RX", "5V / GND / GPIO4 / GPIO5", "实时人体存在检测 + 演示「在线≠在工作」假在线自检"],
-            ["有线磁控门磁（MC-38）", "两根引线（无正负）", "GPIO6 / GND", "检测开门/出门状态，免去 ¥49 米家蓝牙门磁与网关"],
-            ["红色大按键模块（SOS）", "OUT / VCC / GND", "GPIO7 / 3V3 / GND", "一键安全触发 Tier-0 高危 0 token 毫秒级直达告警"],
+            ["HLK-LD2410C 毫米波雷达", "VCC / GND / TX / RX", "5V / GND / GPIO6 / GPIO7", "实时人体存在检测 + 演示「在线≠在工作」假在线自检"],
+            ["有线磁控门磁（MC-38）", "两根引线（无正负）", "GPIO4 / GND", "检测开门/出门状态，免去 ¥49 米家蓝牙门磁与网关"],
+            ["红色大按键模块（SOS）", "OUT / VCC / GND", "GPIO5 / 3V3 / GND", "短按求助，演示长按 2 秒模拟 CO"],
         ],
     )
 
@@ -641,9 +641,9 @@ def build_md() -> None:
             "4. `INMP441` 麦克风插拔务必断电，避免触碰金属壳短路。",
             "",
             "### ESP32-C3 多传感器采集盒接线速查（固件见 `hardware/esp32_c3_sensor_hub/baijiaan_esp32_c3.ino`）",
-            "- `HLK-LD2410C`：VCC→5V，GND→GND，TX→GPIO4，RX→GPIO5",
-            "- `有线门磁 MC-38`：两根引线接 GPIO6 与 GND",
-            "- `红色大按键 SOS`：OUT→GPIO7，VCC→3V3，GND→GND",
+            "- `HLK-LD2410C`：VCC→5V，GND→GND，TX→GPIO6，RX→GPIO7",
+            "- `有线门磁 MC-38`：两根引线接 GPIO4 与 GND",
+            "- `红色大按键 SOS`：OUT→GPIO5，VCC→3V3，GND→GND",
         ]
     )
     MD_PATH.parent.mkdir(parents=True, exist_ok=True)

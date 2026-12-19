@@ -2,6 +2,16 @@
 
 [项目首页](../README.md) · [部署说明](deployment.md) · [接口契约](api_contract_v1.md) · [生态报告](../ecosystem/ecosystem_report.md)
 
+## 2026 年 12 月 20 日 · 硬件接口
+
+[联调包说明](../hardware/联调必读.md) · [C3 测试](../tests/c3_logic.cpp) · [接口复验](../scripts/verify_hardware.mjs)
+
+- 解压交付包，在 PlatformIO espressif32 6.10.0、Arduino-ESP32 2.0.17、esp32-c3-devkitm-1 目标下编译并链接通过。RAM 39,908 字节，Flash 893,958 字节。
+- 主机 C++ 测试验证门磁防抖、按键短按与长按、持续按住不重发、计时回绕、雷达坏帧拒绝及恢复。六组合成报文分别通过本地和阿里云静默会话，覆盖门开、门关、雷达有人、雷达断流、SOS 和模拟 CO。测试中硬件标识由报文构造，仅核对字段映射。
+- 小智文字网关通过问候推送、含糊反馈、明确平安、拒绝过期编号与空回复、独立求助测试。后端 51 项主测试通过。尚未在队友的 Mac 和实体板上验证烧录、收音、播放或实际传感器读数。
+
+在仓库根目录用 C++11 编译 tests/c3_logic.cpp，将程序标准输出以 UTF-8 保存为 packets.jsonl。启动本地服务后运行 `node scripts/verify_hardware.mjs packets.jsonl`。运行 `node hardware/xiaozhi_s3/demo.mjs` 可单独测试公网文字网关。仅使用合成数据。
+
 ## 2026 年 12 月 20 日 · 实时问安
 
 [运行代码 485e07c](https://github.com/jisoocr7/baijiaan-agent/commit/485e07c) · [三端复验步骤](interactive.md)

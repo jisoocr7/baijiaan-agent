@@ -1,0 +1,132 @@
+#pragma once
+#include <stdint.h>
+#include <stdio.h>
+#include <stddef.h>
+#include <string.h>
+
+namespace bja {
+inline bool validKey(const char* k) {
+  if (strlen(k) != 32) return false;
+  for (; *k; ++k)
+    if (!((*k >= '0' && *k <= '9') || (*k >= 'a' && *k <= 'f'))) return false;
+  return true;
+}
+
+struct Input {
+  bool stable = false, candidate = false;
+  uint32_t changed = 0;
+  bool sample(bool value, uint32_t now, uint32_t debounce) {
+    if (candidate != value) {
+      candidate = value;
+      changed = now;
+    }
+    if (stable == candidate || now - changed < debounce) return false;
+    stable = candidate;
+    return true;
+  }
+};
+
+enum Event { NONE, SOS, CO_TEST, OPEN, CLOSED, PRESENCE, OFFLINE };
+
+struct Button {
+  Input level;
+  uint32_t start = 0;
+  bool pending = false;
+  Event poll(bool pressed, uint32_t now, bool allowTest) {
+    if (level.sample(pressed, now, 35)) {
+      if (level.stable) {
+        start = level.changed;
+        pending = allowTest;
+        if (!allowTest) return SOS;
+      } else if (pending) {
+        pending = false;
+        return level.changed - start >= 2000 ? CO_TEST : SOS;
+      }
+    }
+    if (pending && pressed && now - start >= 2000) {
+      pending = false;
+      return CO_TEST;
+    }
+    return NONE;
+  }
+};
+
+struct Radar {
+  uint8_t buf[64] = {};
+  size_t used = 0;
+  bool valid = false, occupied = false;
+  uint8_t moving = 0, still = 0;
+  uint32_t updated = 0;
+  bool fresh(uint32_t now) const { return valid && now - updated < 10000; }
+
+  void feed(uint8_t b, uint32_t now) {
+    static const uint8_t header[] = {0xf4,0xf3,0xf2,0xf1};
+    static const uint8_t tail[] = {0xf8,0xf7,0xf6,0xf5};
+    buf[used++] = b;
+    if (used >= 4 && !memcmp(buf + used - 4, header, 4)) {
+      memcpy(buf, header, 4);
+      used = 4;
+    }
+    if (used >= 6) {
+      size_t size = (buf[4] | (buf[5] << 8)) + 10;
+      if (size == used && used >= 23 && !memcmp(buf, header, 4)
+          && ((buf[6] == 2 && size == 23) || buf[6] == 1)
+          && buf[7] == 0xaa && buf[8] <= 3 && buf[11] <= 100 && buf[14] <= 100
+          && buf[used-6] == 0x55 && buf[used-5] == 0 && !memcmp(buf+used-4, tail, 4)) {
+        occupied = buf[8] != 0;
+        moving = buf[11];
+        still = buf[14];
+        updated = now;
+        valid = true;
+        used = 0;
+      }
+    }
+    if (used == sizeof(buf)) {
+      memmove(buf, buf+used-3, 3);
+      used = 3;
+    }
+  }
+};
+struct Report {
+  bja::Event event;
+  uint32_t at;
+  bool occupied;
+  uint8_t moving, still;
+};
+
+inline bool eventBody(const Report& r, char* out, size_t capacity) {
+  const char *source, *type;
+  char payload[210];
+  int n;
+  bool alarm = false;
+  switch (r.event) {
+    case SOS:
+      source="ha.safety_alarm"; type="sos_button"; alarm=true;
+      n=snprintf(payload,sizeof(payload),R"({"device_id":"emergency_btn_01","is_real_hardware":true})");
+      break;
+    case CO_TEST:
+      source="ha.safety_alarm"; type="co_alarm"; alarm=true;
+      n=snprintf(payload,sizeof(payload),R"({"device_id":"co_demo","room":"模拟演示","is_real_hardware":false})");
+      break;
+    case OPEN: case CLOSED:
+      source="ha.door_sensor"; type="door_open";
+      n=snprintf(payload,sizeof(payload),R"({"device_id":"front_door_01","is_open":%s,"is_real_hardware":true})",
+        r.event==OPEN?"true":"false");
+      break;
+    case PRESENCE: case OFFLINE:
+      source="ha.mmwave_radar"; type="presence";
+      if (r.event==OFFLINE)
+        n=snprintf(payload,sizeof(payload),R"({"device_id":"bedroom_radar_01","is_real_hardware":true,"online":false,"state":"unavailable"})");
+      else n=snprintf(payload,sizeof(payload),
+        R"({"device_id":"bedroom_radar_01","is_real_hardware":true,"occupied":%s,"energy":%d,"moving_energy":%d,"static_energy":%d})",
+        r.occupied?"true":"false",r.moving>r.still?r.moving:r.still,r.moving,r.still);
+      break;
+    default: return false;
+  }
+  if (n<0 || size_t(n)>=sizeof(payload)) return false;
+  n=snprintf(out,capacity,
+    R"({"user_id":"elder_001","source":"%s","type":"%s","payload":%s,"confidence":0.98,"sensitivity":"%s"})",
+    source,type,payload,alarm?"high":"low");
+  return n>0 && size_t(n)<capacity;
+}
+}

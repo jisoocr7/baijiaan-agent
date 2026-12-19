@@ -113,6 +113,8 @@ uv run --frozen uvicorn baijiaan.api.app:app --host 127.0.0.1 --port 8000
 5. `GET /api/v1/metrics` 查看演示统计。事件分流比例不等于实测模型费用节省比例。
 6. 演示结束后，用同一会话调用 `POST /api/v1/demo/reset?user_id=elder_001` 重置。
 
+硬件联调请使用[新版套件](../hardware/联调必读.md)。在仓库根目录运行 `python scripts/package_hardware.py` 生成包含 C3 工程、Mac 排障卡和 S3 文字网关的压缩包。配置过家庭或网络凭据的本地副本不可直接打包。
+
 ### 5.3 预设示例输入
 
 以下为内置 7 大复赛预设演示场景（直接调用 `POST /api/v1/scenarios/{scenario_id}/trigger`）：

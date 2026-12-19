@@ -38,7 +38,11 @@ const [dashboard, weeklyReport, memories] = await Promise.all([
 
 [查看三项接口的公网对照结果](validation.md)
 
-## 二、硬件端唯一对接接口（谢政茹主用）
+## 二、硬件事件和语音接入
+
+[硬件联调入口](../hardware/联调必读.md) · [小智 S3 网关](../hardware/xiaozhi_s3/README.md)
+
+C3 自动生成独立演示值或使用手动配对值，演示请求带 X-BaiJiaAn-Demo。雷达断流上报 online=false、state=unavailable。S3 网关同时使用 WS 接收问候、elder-reply 回复及 events 主动求助。
 
 ### 晨间工作流状态
 
@@ -72,7 +76,8 @@ const [dashboard, weeklyReport, memories] = await Promise.all([
 | 智能插座用电 | `ha.smart_plug` | `power` | `power_w`, `state` (`on`/`off`/`offline`), `online` (`true`/`false`), `device_name`（`>=5W` 识别为通电活动并自动撤警；`online:false` / `state:"offline"` 识别为 `device_fault` 离线维保，不误报老人异常） |
 | 门窗传感器 | `ha.door_sensor` | `door_open` | `is_open` (`true`/`false`), `location` (`大门`/`卫生间`) |
 | 毫米波存在感应 | `ha.mmwave_radar` | `presence` | `occupied` (`true`/`false`), `still_minutes`, `energy`（用于定期自检） |
-| 语音终端应答/求助 | `xiaozhi.voice` | `voice_reply` / `voice_sos` | `text`（老人说的话）, `speaker_id` |
+| 实体按键求助 | `ha.safety_alarm` | `sos_button` | 红键短按或运行中按 BOOT。演示长按红键满 2 秒发送 co_alarm，is_real_hardware=false |
+| 小智独立求助 | `xiaozhi_voice` | `voice_sos` | 直接发送事件。普通问安通过下方 elder-reply 提交 reply_text，channel 使用 xiaozhi_voice |
 | 危险报警（绕过大模型） | `ha.safety_alarm` | `co_alarm` / `gas_alarm` / `smoke_alarm` | `level` (`critical`), `room` |
 | 钱袋子风险信号 | `mobile.guard` | `scam_risk` | `call_risk`, `opened_bank_app`, `amount`, `merchant_category` |
 
