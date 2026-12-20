@@ -12,6 +12,20 @@ inline bool validKey(const char* k) {
   return true;
 }
 
+enum Transport { INVALID_CONFIG, DEMO_HTTP, DEMO_HTTPS, HOME_HTTPS };
+
+inline Transport transport(const char* url, const char* demo, bool home, bool hasCA) {
+  const bool tls = !strncmp(url, "https://", 8);
+  if ((!tls && strncmp(url, "http://", 7)) || tls != hasCA) return INVALID_CONFIG;
+  const char* host = url + (tls ? 8 : 7);
+  const char* path = strchr(host, '/');
+  if (!path || host == path || strcmp(path, "/api/v1/events") ||
+      strpbrk(host, "@?#\\ \r\n\t")) return INVALID_CONFIG;
+  if (home) return tls && !*demo ? HOME_HTTPS : INVALID_CONFIG;
+  if (tls) return validKey(demo) ? DEMO_HTTPS : INVALID_CONFIG;
+  return !*demo || validKey(demo) ? DEMO_HTTP : INVALID_CONFIG;
+}
+
 struct Input {
   bool stable = false, candidate = false;
   uint32_t changed = 0;

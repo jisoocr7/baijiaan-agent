@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -26,6 +26,9 @@ class Settings:
     db_path: Path = Path(os.getenv("BAIJIAAN_DB_PATH", str(PROJECT_ROOT / "data" / "baijiaan_runtime.sqlite3")))
     daily_llm_cap: int = int(os.getenv("BAIJIAAN_DAILY_LLM_CAP", "300"))
     per_min_rate_limit: int = int(os.getenv("BAIJIAAN_RATE_LIMIT_PER_MIN", "40"))
+
+    competition_webhook: str = field(default_factory=lambda: os.getenv("BAIJIAAN_COMPETITION_WEBHOOK", ""), repr=False)
+    competition_operator: str = field(default_factory=lambda: os.getenv("BAIJIAAN_COMPETITION_OPERATOR", ""), repr=False)
 
     @property
     def has_real_llm_key(self) -> bool:

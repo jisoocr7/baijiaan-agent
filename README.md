@@ -2,7 +2,7 @@
 
 ![百家安，早上没烧水，先问一声。窗边的水壶连着智能插座。](docs/assets/morning.svg)
 
-**[小安实时问安与三端联调](docs/interactive.md) · [体验接口](http://47.110.151.209:8000/docs) · [查看实测](docs/validation.md) · [系统架构](docs/architecture.md) · [前端接入](docs/api_contract_v1.md) · [生态贡献](ecosystem/ecosystem_report.md)**
+**[小安实时问安与三端联调](docs/interactive.md) · [飞书联动](docs/competition.md) · [体验接口](http://47.110.151.209:8000/docs) · [查看实测](docs/validation.md) · [系统架构](docs/architecture.md) · [前端接入](docs/api_contract_v1.md) · [生态贡献](ecosystem/ecosystem_report.md)**
 
 百家安用水壶用电、门磁开合等日常信号，帮助独居老人和家人保持联系。家里无需安装摄像头。遇到作息变化，系统先向本人确认。遇到明确求救，系统直接告警。
 
@@ -65,7 +65,7 @@ with urlopen(request, timeout=30) as response:
 
 预期输出为 `200 urgent_bypass_llm False`，表示请求成功、跳过模型、本次没有发送飞书通知。
 
-公网使用 HTTP，仅限合成数据。演示会话相互隔离，场景不会向飞书群发送通知。请勿输入真实身份、健康数据或凭据。
+公网使用 HTTP，仅限合成数据。普通演示会话相互隔离，不向飞书群发送通知。请勿输入真实身份、健康数据或凭据。
 
 <details>
 <summary><strong>切换场景</strong> · 修改上面的 scenario，观察七种处理结果</summary>
@@ -101,7 +101,7 @@ uv run --frozen uvicorn baijiaan.api.app:app --host 127.0.0.1 --port 8000
 |---|---|
 | [前端客户端](frontend/baijiaanApi.js) | HTTP 与 WebSocket 已通过公网验收。家庭版和演示版界面仍在联调。遇到 401 请看[会话说明](docs/api_contract_v1.md)。 |
 | [米家智能插座 3](hardware/xiaomi_plug_bridge/) | 已完成插座、Home Assistant 与云端的真机联调。其他设备仍在联调。[下载硬件联调包](https://raw.githubusercontent.com/jisoocr7/baijiaan-agent/main/hardware/kits/baijiaan-hardware.zip) · [接线与烧录](hardware/esp32_c3_sensor_hub/) · [小智 S3 文字网关](hardware/xiaozhi_s3/)。 |
-| 通知与协助 | 支持家庭通道的飞书通知。电话外呼和社区派单为模拟流程，不能代替真实救援服务。 |
+| 通知与协助 | 支持家庭通道的飞书通知。[比赛联动](docs/competition.md)使用独立测试群，需操作员授权，可查询告警、接手和结案回执。电话外呼和社区派单为模拟流程，不能代替真实救援服务。 |
 
 ## 在 Agentic Hub 复用
 

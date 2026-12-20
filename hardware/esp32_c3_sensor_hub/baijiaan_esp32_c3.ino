@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <esp_system.h>
+#include <time.h>
 #include "sensor_logic.h"
 
 // 只在本地副本填写。单测门磁时可把 ENABLE_RADAR 改为 false。
@@ -14,10 +15,12 @@ static const bool ENABLE_RADAR = true;
 static const bool ENABLE_DOOR = true;
 static const bool DEMO_LONG_PRESS_CO = true;
 static const char EVENTS_URL[] = "http://47.110.151.209:8000/api/v1/events";
-// 仅限独立受保护的 HTTPS 家庭部署，必须同时配置根证书。公网演示保持空白。
+// API_TOKEN 仅用于独立家庭部署。比赛配对只填新 DEMO_KEY、HTTPS 地址和 PEM 根证书。
 static const char API_TOKEN[] = "";
 static const char ROOT_CA[] = "";
-static const bool HOME_MODE = sizeof(API_TOKEN) > 1;
+static const bja::Transport MODE = bja::transport(EVENTS_URL, DEMO_KEY, sizeof(API_TOKEN)>1, sizeof(ROOT_CA)>1);
+static const bool HOME_MODE = MODE == bja::HOME_HTTPS;
+static const bool USE_TLS = HOME_MODE || MODE == bja::DEMO_HTTPS;
 static const int DOOR_PIN=4, BUTTON_PIN=5, BOOT_PIN=9, RADAR_RX=6, RADAR_TX=7;
 static const int DOOR_OPEN_STATE=HIGH, BUTTON_PRESSED_STATE=LOW;
 static const uint32_t RADAR_PERIOD=15000;
@@ -49,13 +52,14 @@ static void sendReport(const Report& r) {
   WiFiClient plain;
   WiFiClientSecure tls;
   HTTPClient http;
-  if (HOME_MODE) tls.setCACert(ROOT_CA);
-  WiFiClient& client = HOME_MODE ? static_cast<WiFiClient&>(tls) : plain;
+  if (USE_TLS) tls.setCACert(ROOT_CA);
+  WiFiClient& client = USE_TLS ? static_cast<WiFiClient&>(tls) : plain;
   if (!http.begin(client, EVENTS_URL)) {
     Serial.println("[HTTP] 初始化失败"); return;
   }
   http.setConnectTimeout(1800);
   http.setTimeout(3000);
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   http.addHeader("Content-Type","application/json");
   if (HOME_MODE) http.addHeader("X-BaiJiaAn-Token",API_TOKEN);
   else http.addHeader("X-BaiJiaAn-Demo",session);
@@ -73,12 +77,21 @@ static void sendReport(const Report& r) {
 
 static void networkTask(void*) {
   uint32_t reconnect=millis();
+  bool syncing=false;
   for (;;) {
     if (WiFi.status()!=WL_CONNECTED) {
       if (millis()-reconnect>=12000) {
         reconnect=millis();
         Serial.println("[WiFi] 未连接，重试中");
         WiFi.reconnect();
+      }
+      delay(100); continue;
+    }
+    if (USE_TLS && time(nullptr) < 1704067200) { // 首次校时完成前不发 TLS 请求
+      if (!syncing) {
+        configTime(0,0,"ntp.aliyun.com","pool.ntp.org");
+        Serial.println("[HTTPS] 等待网络校时");
+        syncing=true;
       }
       delay(100); continue;
     }
@@ -96,9 +109,8 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   Serial.println("[百家安] C3 启动");
-  if ((HOME_MODE && (strlen(DEMO_KEY) || !strlen(ROOT_CA) || !String(EVENTS_URL).startsWith("https://"))) ||
-      (!HOME_MODE && (String(EVENTS_URL).startsWith("https://") || (strlen(DEMO_KEY) && !bja::validKey(DEMO_KEY))))) {
-    Serial.println("[配置错误] 检查演示值或家庭 HTTPS 配置"); return;
+  if (MODE == bja::INVALID_CONFIG) {
+    Serial.println("[配置错误] 检查上报地址、配对值、根证书和家庭模式"); return;
   }
   pinMode(DOOR_PIN, INPUT_PULLUP);
   pinMode(BUTTON_PIN, BUTTON_PRESSED_STATE==LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
@@ -113,7 +125,7 @@ void setup() {
       for (int i=0;i<4;i++) snprintf(key+8*i,9,"%08lx",(unsigned long)esp_random());
       session=key;
     }
-    Serial.println("[演示] 静默会话");
+    Serial.println(USE_TLS ? "[演示] HTTPS 配对，通知状态以后台授权为准" : "[演示] HTTP 静默调试");
   }
   urgent=xQueueCreate(8,sizeof(Report));
   doorBox=xQueueCreate(1,sizeof(Report));

@@ -696,7 +696,7 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
                 "title": "晨间未烧水 + 音箱问候未回应（分级通知子女）",
                 "badge": "核心主打 · openJiuwen Workflow",
                 "route_type": "openjiuwen_agent",
-                "description": "07:10 未见烧水/开门活动 → 音箱河南话问候未回应 → 自动升级通知杭州子女并推送飞书卡片。",
+                "description": "07:10 未见烧水/开门活动 → 音箱河南话问候未回应 → 自动升级通知子女，比赛授权后推送测试卡片。",
             },
             {
                 "scenario_id": "morning_anomaly_elder_ok",

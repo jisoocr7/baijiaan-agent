@@ -6,16 +6,25 @@
  *   接口文档  : http://47.110.151.209:8000/docs
  */
 
-export const DEFAULT_BASE_URL = "http://47.110.151.209:8000";
+// 云端 /demo/ 和 HTTPS 页面默认同源，避免 HTTPS 页面回落到明文 API。
+const page = globalThis.location;
+export const DEFAULT_BASE_URL = page?.protocol === "https:" ||
+  (page?.protocol === "http:" && /^\/demo(?:\/|$)/.test(page.pathname))
+  ? page.origin : "http://47.110.151.209:8000";
 export const DEFAULT_USER_ID = "elder_001";
 
 // Each tab owns an isolated synthetic household. Never put real home credentials here.
-let session;
+let session, pairedOrigin, manual = false;
 export function useDemoSession(key) {
-  if (!/^[0-9a-f]{32}$/.test(key)) throw new Error("无效演示会话");
+  if (typeof key !== "string" || !/^[0-9a-f]{32}$/.test(key)) throw new Error("无效演示会话");
   session = key;
+  pairedOrigin = undefined;
+  manual = true;
 }
-function demoSession() {
+function demoSession(baseUrl = DEFAULT_BASE_URL) {
+  if (pairedOrigin && new URL(baseUrl).origin !== pairedOrigin) {
+    throw new Error("请使用手动配对时的服务地址");
+  }
   if (!session) {
     session = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,"0")).join("");
   }
@@ -26,13 +35,16 @@ async function request(path, options = {}, baseUrl = DEFAULT_BASE_URL) {
   const url = `${baseUrl.replace(/\/$/, "")}${path}`;
   const res = await fetch(url, {
     ...options,
+    redirect: "error",
+    cache: "no-store",
     headers: {
-      "X-BaiJiaAn-Demo": demoSession(),
+      "X-BaiJiaAn-Demo": demoSession(baseUrl),
       "Content-Type": "application/json",
       ...(options.headers || {}),
     },
   });
   if (!res.ok) {
+    if (options.headers?.["X-BaiJiaAn-Operator"]) throw new Error(`比赛授权请求失败 HTTP ${res.status}`);
     const text = await res.text().catch(() => "");
     throw new Error(`HTTP ${res.status}: ${text || res.statusText}`);
   }
@@ -54,7 +66,7 @@ export function getScenarios(baseUrl = DEFAULT_BASE_URL) {
   return request("/api/v1/scenarios", { method: "GET" }, baseUrl);
 }
 
-/** 4. 一键触发指定演示场景（真实驱动 openJiuwen 多智能体，演示不外发群通知） */
+/** 4. 一键触发指定演示场景（普通演示静默，联动结果以通知回执为准） */
 export function triggerScenario(scenarioId, userId = DEFAULT_USER_ID, baseUrl = DEFAULT_BASE_URL) {
   return request(
     `/api/v1/scenarios/${encodeURIComponent(scenarioId)}/trigger?user_id=${encodeURIComponent(userId)}`,
@@ -149,7 +161,7 @@ export function startDashboardPolling(onData, onError, intervalMs = 3000, userId
  */
 export function connectEventsSocket(onMessage, userId = DEFAULT_USER_ID, baseUrl = DEFAULT_BASE_URL) {
   const wsBase = baseUrl.replace(/^http/i, "ws").replace(/\/$/, "");
-  const key = demoSession();
+  const key = demoSession(baseUrl);
   const ws = new WebSocket(`${wsBase}/ws/events/${encodeURIComponent(userId)}`, "bja.demo.v1");
   ws.addEventListener("open", () => ws.send(key), { once: true });
   ws.onmessage = (evt) => {
@@ -163,12 +175,14 @@ export function connectEventsSocket(onMessage, userId = DEFAULT_USER_ID, baseUrl
 // 同源三端显式调用，普通演示仍保持标签页隔离。只保存临时演示凭据。
 const roomName = base => "bja.demo.v1." + new URL(base).origin;
 export async function joinDemoSession(baseUrl = DEFAULT_BASE_URL) {
+  if (manual) return getDemoSession(baseUrl);
   const name = roomName(baseUrl);
   const prepare = async () => {
+    if (manual) return;
     let room;
     try { room = JSON.parse(localStorage.getItem(name)); } catch {}
-    if (room?.expires > Date.now() && /^[0-9a-f]{32}$/.test(room.key)) {
-      useDemoSession(room.key);
+    if (room?.expires > Date.now() && typeof room.key === "string" && /^[0-9a-f]{32}$/.test(room.key)) {
+      session = room.key;
     } else {
       session = undefined;
       localStorage.setItem(name, JSON.stringify({key: demoSession(), expires: Date.now() + 7200000}));
@@ -176,14 +190,64 @@ export async function joinDemoSession(baseUrl = DEFAULT_BASE_URL) {
   };
   if (globalThis.navigator?.locks) await navigator.locks.request(name, prepare);
   else await prepare();
+  return getDemoSession(baseUrl);
+}
+
+// 手动配对只在当前页内存生效。切换家庭前先停止 watchDemo，再重新订阅。
+export function pairDemoSession(key, baseUrl = DEFAULT_BASE_URL) {
+  const origin = new URL(baseUrl).origin;
+  useDemoSession(key);
+  pairedOrigin = origin;
+  return getDemoSession(baseUrl);
+}
+
+export function getDemoSession(baseUrl = DEFAULT_BASE_URL) {
   return request("/api/v1/demo/session", {method: "POST"}, baseUrl);
+}
+
+export function getDemoNotifications(alertId, baseUrl = DEFAULT_BASE_URL) {
+  const query = alertId ? "?alert_id=" + encodeURIComponent(alertId) : "";
+  return request("/api/v1/demo/notifications" + query, {method: "GET"}, baseUrl);
+}
+
+function trustedTransport(url) {
+  return url.protocol === "https:" ||
+    (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
+}
+
+// 操作员凭据只用于当前请求，不写入本地存储、URL 或 WebSocket。
+async function setCompetition(action, operator, baseUrl) {
+  if (!manual) throw new Error("请先手动配对比赛家庭");
+  const target = new URL(baseUrl);
+  if (!trustedTransport(target) || (page && !trustedTransport(page)) ||
+      target.username || target.password || target.search || target.hash) {
+    throw new Error("比赛授权仅允许 HTTPS 或本机访问");
+  }
+  if (typeof operator !== "string" || !/^[\x21-\x7e]{32,256}$/.test(operator)) {
+    throw new Error("请输入有效的操作员凭据");
+  }
+  return request("/api/v1/demo/competition/" + action, {
+    method: "POST", headers: {"X-BaiJiaAn-Operator": operator}
+  }, baseUrl);
+}
+
+export function activateCompetition(operator, baseUrl = DEFAULT_BASE_URL) {
+  return setCompetition("activate", operator, baseUrl);
+}
+
+export function deactivateCompetition(operator, baseUrl = DEFAULT_BASE_URL) {
+  return setCompetition("deactivate", operator, baseUrl);
 }
 
 // 先关闭订阅，再退出并关闭其余演示页面。不会删除服务器上的家庭数据。
 export function leaveDemoSession(baseUrl = DEFAULT_BASE_URL) {
   const name = roomName(baseUrl);
-  if (JSON.parse(localStorage.getItem(name))?.key === session) localStorage.removeItem(name);
+  try {
+    if (!manual && JSON.parse(localStorage.getItem(name))?.key === session) localStorage.removeItem(name);
+  } catch {}
   session = undefined;
+  pairedOrigin = undefined;
+  manual = false;
 }
 
 export function startInteractive(accelerated = true, baseUrl = DEFAULT_BASE_URL) {
@@ -220,8 +284,8 @@ export function confirmResolution(alertId, outcome, baseUrl = DEFAULT_BASE_URL) 
 }
 
 // 所有端都可订阅，只有老人端传入 onVoice。重连快照只恢复界面，不重播旧问候。
-export function watchDemo(onFrame, {onVoice, onStatus, baseUrl = DEFAULT_BASE_URL} = {}) {
-  const key = demoSession();
+export function watchDemo(onFrame, {onVoice, onStatus, onNotification, onCompetition, baseUrl = DEFAULT_BASE_URL} = {}) {
+  const key = demoSession(baseUrl);
   let socket, retry, closed = false, delay = 500;
   const seen = new Set();
   function connect() {
@@ -229,7 +293,9 @@ export function watchDemo(onFrame, {onVoice, onStatus, baseUrl = DEFAULT_BASE_UR
     socket = connectEventsSocket(frame => {
       if (closed || key !== session) return;
       const view = frame.interaction ?? frame.data?.interaction;
-      onFrame(frame, view);
+      if (frame.kind === "notification" && frame.notification) onNotification?.(frame.notification);
+      if (frame.kind === "competition") onCompetition?.(frame.silent, frame.competition);
+      onFrame?.(frame, view);
       const id = view?.utterance_id;
       if (!id || !onVoice || seen.has(id) || !frame.voice_tts_text) return;
       seen.add(id);

@@ -6,7 +6,24 @@ using namespace bja;
 int main() {
   char key[33]; memset(key,'a',32); key[32]=0;
   assert(validKey(key) && !validKey(""));
+  const char* http="http://example.org:8000/api/v1/events";
+  const char* https="https://example.org/api/v1/events";
+  assert(transport(http,"",false,false)==DEMO_HTTP);
+  assert(transport(http,key,false,false)==DEMO_HTTP);
+  assert(transport(http,key,false,true)==INVALID_CONFIG);
+  assert(transport(http,"",true,false)==INVALID_CONFIG);
+  assert(transport(https,key,false,true)==DEMO_HTTPS);
+  assert(transport(https,key,false,false)==INVALID_CONFIG);
+  assert(transport(https,"",false,true)==INVALID_CONFIG);
+  assert(transport(https,"",true,true)==HOME_HTTPS);
+  assert(transport(https,"",true,false)==INVALID_CONFIG);
+  assert(transport(https,key,true,true)==INVALID_CONFIG);
+  for (const char* url : {"ftp://example.org/api/v1/events", "https:///api/v1/events",
+      "https://name@example.org/api/v1/events", "https://example.org/api/v1/events?bad=1"})
+    assert(transport(url,key,false,true)==INVALID_CONFIG);
   key[1]='G'; assert(!validKey(key));
+  assert(transport(https,key,false,true)==INVALID_CONFIG);
+  assert(transport(http,key,false,false)==INVALID_CONFIG);
   Input door;
   assert(!door.sample(true,0,120));
   assert(!door.sample(false,11,120));

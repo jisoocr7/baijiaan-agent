@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 import secrets
 import time
-from dataclasses import replace
 from contextlib import asynccontextmanager
-from typing import Any, Optional
+from dataclasses import replace
+from typing import Any
 
 import openjiuwen
 from fastapi import (
@@ -18,13 +18,21 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from baijiaan.api.access import BoundedRequests, HOME, LOCAL_ORIGIN, household, permitted_origin
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from baijiaan.adapters.feishu import FeishuNotifier, is_verification_user
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
 from baijiaan.agents.skill.escalation_engine import is_distress
+from baijiaan.api.access import (
+    HOME,
+    LOCAL_ORIGIN,
+    BoundedRequests,
+    household,
+    permitted_origin,
+)
+from baijiaan.api.competition import Competition
+from baijiaan.api.frontend import mount_frontend
 from baijiaan.api.mcp_endpoint import create_mcp_router
 from baijiaan.api.rate_limit import PublicQuotaGuard
 from baijiaan.config import Settings, get_settings
@@ -65,11 +73,11 @@ class WebSocketManager:
             try:
                 async with asyncio.timeout(1):
                     await ws.send_json(message)
-            except Exception:
+            except (TimeoutError, OSError, RuntimeError, WebSocketDisconnect):
                 self.disconnect(user_id, ws)
 
 
-def create_app(settings: Optional[Settings] = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, competition_transport=None) -> FastAPI:
     cfg = settings or get_settings()
     ws_manager = WebSocketManager()
     legacy_plug = "verify_" + secrets.token_hex(16)
@@ -88,13 +96,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     )
 
     silent = FeishuNotifier("")
+    competition = Competition(cfg, ws_manager.broadcast, silent, transport=competition_transport)
     demo = BaiJiaAnEventHub(
         memory_store=BaiJiaAnMemoryStore(None),
         agent_brain=BaiJiaAnAgentBrain(
             replace(cfg, mode="sim", api_token="", feishu_webhook_url="", ha_access_token="")
         ),
-        on_broadcast=ws_manager.broadcast,
-        on_notify_child=silent.notify,
+        on_broadcast=competition.frame,
+        on_notify_child=competition.notify,
     )
     sessions = {}
     home_quota = PublicQuotaGuard(cfg.per_min_rate_limit, cfg.daily_llm_cap)
@@ -108,6 +117,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         try:
             yield
         finally:
+            competition.close()
             await hub.close()
             await demo.close()
             demo.memory.close()
@@ -140,9 +150,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         _enforce_rate(request)
 
         def record(name, elapsed):
-            demo._audit[uid].append(dict(alert_id=alert_id, source="mcp", kind="tools/call",
-                                        stage=name, latency_ms=elapsed, ts=demo._now_hms(),
-                                        status="completed", tool_calls=[name]))
+            demo._audit[uid].append({"alert_id": alert_id, "source": "mcp", "kind": "tools/call",
+                                        "stage": name, "latency_ms": elapsed, "ts": demo._now_hms(),
+                                        "status": "completed", "tool_calls": [name]})
         return record
 
     app.include_router(create_mcp_router(trace_context=trace_context))
@@ -156,7 +166,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.middleware("http")
     async def private_response(request, call_next):
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        finally:
+            uid = getattr(request.state, "mutating_demo", None)
+            if uid:
+                competition.busy[uid] -= 1
+                if not competition.busy[uid]:
+                    del competition.busy[uid]
         if request.url.path.startswith("/api/v1/"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -189,10 +206,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             for old, stamp in list(sessions.items()):
                 if now - stamp > 7200 and old not in ws_manager._connections:
                     demo.expire_demo(old)
+                    competition.clear(old, forget=True)
                     sessions.pop(old)
             if uid not in sessions and len(sessions) >= 512:
                 raise HTTPException(429, "Public session limit")
+            competition.check_channel(request, uid)
             sessions[uid] = now
+            if (isinstance(request, Request) and request.method != "GET"
+                    and not request.url.path.startswith("/api/v1/demo/competition/")
+                    and not getattr(request.state, "mutating_demo", None)):
+                request.state.mutating_demo = uid
+                competition.busy[uid] += 1
         return uid
 
     @app.get("/")
@@ -204,6 +228,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "status": "running",
             "endpoints": {
                 "swagger_docs": "/docs",
+                "frontend": "/demo/",
+                "frontend_status": "/api/v1/frontend/status",
+                "demo_notifications": "/api/v1/demo/notifications",
                 "health": "/health",
                 "preset_scenarios": "/api/v1/scenarios",
                 "dashboard": "/api/v1/dashboard/elder_001",
@@ -217,7 +244,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def health(user_id: str = "") -> dict[str, Any]:
         return {
             "status": "ok",
-            "verification_silent": is_verification_user(user_id),
+            "verification_silent": is_verification_user(user_id) and not competition.enabled(user_id),
             "service": "baijiaan-agent",
             "openjiuwen_version": openjiuwen.__version__,
             "llm_configured": cfg.has_real_llm_key,
@@ -250,8 +277,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def join_demo(request: Request):
         # Session secrets are generated on the client. Return only a non-secret handle.
         uid = authorize(request, HOME, demo_only=True)
-        return {"session_id": uid, "idle_seconds": 7200, "silent": True,
-                "snapshot": demo.get_snapshot(uid)}
+        return {"session_id": uid, "idle_seconds": 7200, **competition.status(uid),
+                "snapshot": demo.get_snapshot(uid), "notification": competition.latest(uid)}
+
+    @app.get("/api/v1/demo/notifications")
+    async def notifications(request: Request, alert_id: str | None = None):
+        uid = authorize(request, HOME, demo_only=True)
+        return {**competition.status(uid), "notification": competition.latest(uid, alert_id)}
+
+    @app.post("/api/v1/demo/competition/activate")
+    async def activate(request: Request):
+        uid = authorize(request, HOME, demo_only=True)
+        _enforce_rate(request)
+        current = demo._alerts.get(uid)
+        pending = uid in demo._starting or bool(current and not current.resolved)
+        return await competition.switch(request, uid, True, pending=pending)
+
+    @app.post("/api/v1/demo/competition/deactivate")
+    async def deactivate(request: Request):
+        uid = authorize(request, HOME, demo_only=True)
+        return await competition.switch(request, uid, False, pending=False)
 
     @app.get("/api/v1/demo/trace/{alert_id}")
     async def demo_trace(request: Request, alert_id: str):
@@ -381,6 +426,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(409, "Start in progress")
         result = demo.reset_demo_state(user_id=user_id)
         if result["ok"]:
+            competition.clear(user_id)
             await ws_manager.broadcast(user_id, {"kind": "reset", "data": demo.get_snapshot(user_id).model_dump()})
         return result
 
@@ -434,7 +480,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 await ws.accept()
             await ws_manager.connect(user_id, ws)
             await ws.send_json(
-                {"kind": "snapshot", "data": channel(user_id).get_snapshot(user_id).model_dump()}
+                {"kind": "snapshot", "data": channel(user_id).get_snapshot(user_id).model_dump(),
+                 **({"notification": competition.latest(user_id), **competition.status(user_id)}
+                    if user_id != HOME else {})}
             )
             while True:
                 await ws.receive_text()
@@ -445,6 +493,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         finally:
             ws_manager.disconnect(user_id, ws)
 
+    mount_frontend(app)
     return app
 
 
