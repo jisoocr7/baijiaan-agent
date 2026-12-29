@@ -114,7 +114,14 @@ def run(output, seconds, monitor):
             check("health", lambda: client.get("/health").raise_for_status().json()["status"] == "ok")
             check(
                 "catalog",
-                lambda: len(client.get("/api/v1/scenarios").raise_for_status().json()["scenarios"]) == 7,
+                lambda: {
+                    "morning_anomaly_elder_ok", "morning_anomaly_no_reply", "co_emergency_bypass",
+                    "scam_call_warning", "scam_transfer_warning", "prompt_injection_defense",
+                    "daily_greeting_report", "mmwave_self_check_fault",
+                } <= {
+                    entry["scenario_id"]
+                    for entry in client.get("/api/v1/scenarios").raise_for_status().json()["scenarios"]
+                },
             )
             check("websocket", ping)
             check("mcp", lambda: len(client.get("/mcp").raise_for_status().json()["tools"]) == 3)

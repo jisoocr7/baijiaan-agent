@@ -12,6 +12,7 @@ from websockets.sync.client import connect
 SCENARIOS = {
     "morning_anomaly_elder_ok": "openjiuwen_agent",
     "co_emergency_bypass": "urgent_bypass_llm",
+    "scam_call_warning": "openjiuwen_agent",
     "scam_transfer_warning": "openjiuwen_agent",
     "prompt_injection_defense": "guardrail_blocked",
     "daily_greeting_report": "openjiuwen_agent",
@@ -81,6 +82,8 @@ def verify(client, base):
                     require(alert["resolved"], "safe")
             if scenario == "co_emergency_bypass":
                 require(alert["level"] == 4 and not alert["resolved"], "CO bypass")
+            if scenario == "scam_call_warning":
+                require(alert.get("status") == "CALL_RISK_ADVISORY" and alert["level"] == 3, "call risk")
             if scenario == "mmwave_self_check_fault":
                 require("device_fault" in r["summary"], "radar")
             print("PASS", scenario, route, round(time.monotonic() - t0, 3), "s", flush=True)

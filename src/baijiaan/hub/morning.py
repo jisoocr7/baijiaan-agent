@@ -13,7 +13,7 @@ from openjiuwen.core.workflow import Workflow, create_workflow_session
 
 from baijiaan.agents.escalation_workflow import WAIT, Decision, Observation, build_morning_guard_workflow
 from baijiaan.agents.evidence import TOOLS, evidence_scope
-from baijiaan.agents.skill.escalation_engine import is_distress
+from baijiaan.agents.skill.escalation_engine import is_distress, safe_reply
 from baijiaan.api.mcp_endpoint import RemoteIoTRouter, _IoTEvent
 from baijiaan.schemas.models import ActiveAlert, EventResponse, TimelineItem
 
@@ -136,7 +136,11 @@ class MorningGuard:
             dev.online = False
             dev.last_value = "离线 / 信号不可用"
         if event.type == "presence" and not verdict["device_health_ok"]:
-            dev.self_check_note = "雷达离线或读数冻结，疑似假在线（device_fault）"
+            if dev.online:
+                dev.last_value = "雷达读数停止更新"
+                dev.self_check_note = "雷达读数冻结，疑似假在线（device_fault）"
+            else:
+                dev.self_check_note = "雷达离线（device_fault）"
         if not verdict["device_health_ok"]:
             dev.self_check_ok = False
             if event.type == "door_open" or (dev.online and event.type != "presence"):
@@ -223,6 +227,8 @@ class MorningGuard:
         return decision
 
     async def _apply(self, uid, decision, alert, traces, kind="morning_guard", voice=""):
+        if alert.timeline:
+            alert.version += 1
         alert.level = max(1, decision.level)
         alert.status, alert.resolved = decision.status, decision.resolved
         delay = decision.delay
@@ -398,8 +404,9 @@ class MorningGuard:
             alert = ActiveAlert(user_id=uid, title=MESSAGES[d.status], voice_prompt=voice, simulated=demo,
                                 interactive=interactive, accelerated=accelerated)
             sent = await self._apply(uid, d, alert, traces, voice=voice)
-            if d.status == "RESOLVED_BY_ELDER" and not demo:
-                self.memory.add_memory(uid, "feedback", "本人确认平安：" + reply[:100])
+            if d.status == "RESOLVED_BY_ELDER" and not demo and self.memory.get_consent(uid).ai_greeting:
+                for category, note in self.brain.remember_reply(reply):
+                    self.memory.add_memory(uid, category, note)
             if demo and not reply and not interactive:
                 for _ in range(2):
                     d = await self._transition(
@@ -431,13 +438,20 @@ class MorningGuard:
             return {"ok": False, "message": "没有匹配的晨间提醒"}
         if a.interactive:
             await self._broadcast(uid, "thinking", {})
-        parsed, res = await self.brain.classify_elder_reply(self.memory.get_profile(uid), text)
+        use_agent = self.memory.get_consent(uid).ai_greeting
+        if use_agent:
+            parsed, res = await self.brain.classify_elder_reply(self.memory.get_profile(uid), text)
+            may_confirm = parsed.get("is_safe") is True and not res.guardrail_flagged
+        else:
+            may_confirm = safe_reply(text)
         async with self._locks[uid]:
             if self._alerts.get(uid) is not a or a.resolved:
                 return {"ok": False, "message": "提醒已变更"}
             traces = [
                 self._add_trace(
-                    uid, "回复理解", "本人反馈已解析", model=res.model, latency_ms=res.latency_ms
+                    uid, "回复理解", "本人反馈已解析", model=res.model if use_agent else None,
+                    route="openjiuwen_agent" if use_agent else "rule_fast_path",
+                    latency_ms=res.latency_ms if use_agent else 0,
                 )
             ]
             obs = Observation(
@@ -445,7 +459,7 @@ class MorningGuard:
                 level=a.level,
                 reply=text,
                 protected=a.status == DISTRESS,
-                veto_safe=parsed.get("is_safe") is not True or res.guardrail_flagged,
+                veto_safe=not may_confirm,
             )
             d = await self._transition(uid, obs, traces)
             if self._alerts.get(uid) is not a:
@@ -454,10 +468,10 @@ class MorningGuard:
             voice = "还没确认您是否平安，请再说一声。"
             if d.resolved:
                 voice = "谢谢，已确认您平安。"
-                for key, category in [("health_note", "health"), ("baseline_note", "feedback")]:
-                    note = parsed.get(key)
-                    if isinstance(note, str) and note.strip():
-                        saved.append(self.memory.add_memory(uid, category, note[:160]).content)
+                # Check consent again after awaiting the model. Never persist free-form output.
+                if use_agent and self.memory.get_consent(uid).ai_greeting:
+                    for category, note in self.brain.remember_reply(text):
+                        saved.append(self.memory.add_memory(uid, category, note).content)
                 await self._apply(uid, d, a, traces, "elder_reply", voice)
             else:
                 # Ambiguous replies never restart the existing countdown.

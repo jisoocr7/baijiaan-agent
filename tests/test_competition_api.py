@@ -1,5 +1,6 @@
 """Exercise actual hub transitions with an in-process bot, never an external group."""
 
+import json
 import secrets
 import tempfile
 import unittest
@@ -176,6 +177,24 @@ class CompetitionIntegration(unittest.TestCase):
         self.assertIsNone(self.receipt())
         self.assertFalse(self.post("demo/session")["silent"])
 
+    def test_suspicious_call_without_payment(self):
+        self.activate()
+        catalog = self.client.get(API + "scenarios").raise_for_status().json()["scenarios"]
+        self.assertIn("scam_call_warning", [item["scenario_id"] for item in catalog])
+        result = self.post("scenarios/scam_call_warning/trigger")
+        alert = result["active_alert"]
+        self.assertEqual((alert["category"], alert["status"], alert["level"]),
+                         ("scam_risk", "CALL_RISK_ADVISORY", 3))
+        self.assertFalse(alert["resolved"])
+        self.assertIn("挂断", result["voice_tts_text"])
+        self.assertEqual(len(self.packets), 1)
+        card = json.loads(self.packets[0])["card"]
+        self.assertIn("可疑来电", card["header"]["title"]["content"])
+        shared = json.dumps([card, alert], ensure_ascii=False)
+        for fake in ["大额", "商户", "支付", "银行", "8800", "9800", "直播间"]:
+            self.assertNotIn(fake, shared)
+        self.assertEqual(self.receipt()["kind"], "alert")
+
     def test_seven_presets(self):
         self.activate()
         expected = {
@@ -195,6 +214,17 @@ class CompetitionIntegration(unittest.TestCase):
                 self.assertEqual(bool(r.get("feishu_notified")), bool(kind))
                 self.assertEqual(len(self.packets) - before, int(bool(kind)))
                 self.assertEqual((self.receipt() or {}).get("kind"), kind)
+                if scene in ("scam_transfer_warning", "prompt_injection_defense"):
+                    card = json.loads(self.packets[-1])["card"]
+                    title = card["header"]["title"]["content"]
+                    body = card["elements"][0]["text"]["content"]
+                    self.assertIn("钱袋子守护", title)
+                    if scene == "scam_transfer_warning":
+                        self.assertIn("转账风险提醒", title)
+                        self.assertIn("可疑来电与大额支付信号", body)
+                    else:
+                        self.assertIn("可疑指令已拦截", title)
+                        self.assertNotIn("大额支付", body)
 
     def test_no_notification_for_greeting_but_distress_reports_bot_failure(self):
         self.activate()

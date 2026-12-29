@@ -78,7 +78,9 @@ class Competition:
                 "configured": self.configured,
                 "enabled": enabled,
                 "expires_at": self._expires if enabled else None,
-                "group_label": "比赛测试群" if enabled else None,
+                # The operator needs the public channel alias before opting in.
+                # The actual chat name, URL and authorization stay server-side.
+                "group_label": "比赛测试群" if self.configured else None,
             },
         }
 

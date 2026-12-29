@@ -33,6 +33,9 @@ from baijiaan.api.access import (
 )
 from baijiaan.api.competition import Competition
 from baijiaan.api.frontend import mount_frontend
+from baijiaan.api.member_api import Members, signature
+from baijiaan.api.member_data import ensure
+from baijiaan.hub.interaction import VISITS
 from baijiaan.api.mcp_endpoint import create_mcp_router
 from baijiaan.api.rate_limit import PublicQuotaGuard
 from baijiaan.config import Settings, get_settings
@@ -97,12 +100,21 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
 
     silent = FeishuNotifier("")
     competition = Competition(cfg, ws_manager.broadcast, silent, transport=competition_transport)
+    async def forward(uid, frame):
+        if frame["kind"] == "emergency_alert":
+            # Keep the primary emergency path ahead of member chat persistence.
+            await competition.frame(uid, frame)
+            members.on_frame(uid, frame)
+        else:
+            members.on_frame(uid, frame)
+            await competition.frame(uid, frame)
+
     demo = BaiJiaAnEventHub(
         memory_store=BaiJiaAnMemoryStore(None),
         agent_brain=BaiJiaAnAgentBrain(
             replace(cfg, mode="sim", api_token="", feishu_webhook_url="", ha_access_token="")
         ),
-        on_broadcast=competition.frame,
+        on_broadcast=forward,
         on_notify_child=competition.notify,
     )
     sessions = {}
@@ -121,6 +133,7 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
             await hub.close()
             await demo.close()
             demo.memory.close()
+            members.close()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -157,8 +170,26 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
 
     app.include_router(create_mcp_router(trace_context=trace_context))
 
+    def scoped_api(request):
+        return request.headers.get("Authorization","").startswith("Bearer ") or request.url.path.startswith(
+            ("/api/v1/session/", "/api/v1/conversations", "/api/v1/assists/", "/api/v1/assistant/", "/api/v1/media/"))
+
+    @app.exception_handler(HTTPException)
+    async def api_error(request, exc):
+        if not scoped_api(request):
+            return JSONResponse({"detail":exc.detail}, status_code=exc.status_code, headers=exc.headers)
+        code = {401:"PAIR_AGAIN",403:"ACCESS_DENIED",404:"NOT_FOUND",409:"STATE_CHANGED",
+                413:"TOO_LARGE",415:"UNSUPPORTED_MEDIA",422:"INVALID_INPUT",429:"RATE_LIMIT"}
+        body = dict(code=code.get(exc.status_code,"SERVICE_ERROR"),message=exc.detail,
+                    request_id=secrets.token_hex(8),retryable=exc.status_code==429 or exc.status_code>=500)
+        if getattr(request.state,"conflict",None):
+            body["current"]=request.state.conflict
+        return JSONResponse(body,status_code=exc.status_code,headers=exc.headers)
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
+        if scoped_api(request):
+            return await api_error(request,HTTPException(422,"请检查字段及长度"))
         # Validation errors may otherwise echo private input, including raw texts.
         return JSONResponse(
             {"detail": [{"loc": e["loc"], "type": e["type"]} for e in exc.errors()]}, status_code=422
@@ -181,9 +212,9 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
     def _client_ip(request: Request) -> str:
         return request.client.host if request.client else "unknown"
 
-    def _enforce_rate(request: Request, uses_llm: bool = False, *, home=False) -> None:
+    def _enforce_rate(request: Request, uses_llm: bool = False, *, home=False, counted=False) -> None:
         guard = home_quota if home else quota_guard
-        allowed, retry_after = guard.check_ip_rate(_client_ip(request))
+        allowed, retry_after = (True,0) if counted else guard.check_ip_rate(_client_ip(request))
         if not allowed:
             raise HTTPException(
                 status_code=429,
@@ -197,14 +228,30 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
                     detail=f"今日云端演示大模型调用已达安全上限（{info['used']}/{info['cap']}），明日自动重置。",
                 )
 
+    members = Members(demo, cfg, _enforce_rate)
+
     def authorize(request, user_id, *, demo_only=False, demo_key=None):
-        uid = household(request, user_id, cfg, demo_only=demo_only, demo_key=demo_key)
+        if request.headers.get("Authorization"):
+            m = members.access(request)
+            path = request.url.path
+            ok = ((m.role == "child" and (path.endswith("/child-action") or path in {
+                "/api/v1/dashboard/elder_001","/api/v1/history/elder_001","/api/v1/weekly-report/elder_001"}))
+                or (m.role == "elder" and path.endswith("/elder-reply"))
+                or (m.role in ("child","elder") and path == "/api/v1/events"))
+            ensure(ok and user_id == HOME and not demo_only, 403, "请使用对应角色的功能")
+            request.state.member = m
+            request_uid = m.uid
+        else:
+            request_uid = None
+        uid = request_uid or household(request, user_id, cfg, demo_only=demo_only, demo_key=demo_key)
         if uid != HOME:
             now = time.monotonic()
             if uid not in sessions:
                 _enforce_rate(request)
             for old, stamp in list(sessions.items()):
                 if now - stamp > 7200 and old not in ws_manager._connections:
+                    members.drop(old)
+                    members.rooms.discard(old)
                     demo.expire_demo(old)
                     competition.clear(old, forget=True)
                     sessions.pop(old)
@@ -218,6 +265,8 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
                 request.state.mutating_demo = uid
                 competition.busy[uid] += 1
         return uid
+
+    members.register(app, authorize)
 
     @app.get("/")
     async def root() -> dict[str, Any]:
@@ -266,12 +315,12 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
     async def get_weekly_report(request: Request, user_id: str = "elder_001") -> dict[str, Any]:
         user_id = authorize(request, user_id)
         hub_for_user = channel(user_id)
-        return {**hub_for_user.get_weekly_report(user_id), "cases": hub_for_user.case_summary(user_id)}
+        return {**hub_for_user.get_weekly_report(user_id), "cases": members.history(user_id,hub_for_user.case_summary(user_id))}
 
     @app.get("/api/v1/history/{user_id}")
     async def history(request: Request, user_id: str):
         uid = authorize(request, user_id)
-        return channel(uid).case_summary(uid)
+        return members.history(uid, channel(uid).case_summary(uid))
 
     @app.post("/api/v1/demo/session")
     async def join_demo(request: Request):
@@ -344,11 +393,19 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
             and req.source == "ha.smart_plug"
             and "X-BaiJiaAn-Token" not in request.headers
             and "X-BaiJiaAn-Demo" not in request.headers
+            and "Authorization" not in request.headers
         ):
             req.user_id = legacy_plug
             req.payload["is_real_hardware"] = False
         else:
             req.user_id = authorize(request, req.user_id)
+        if getattr(request.state, "member", None):
+            ensure(req.type in {"sos_button","voice_sos"} and req.source == "web_sim" and not req.payload,
+                   403,"仅支持本人求助")
+            current = demo._alerts.get(req.user_id)
+            if current and current.category in {"sos","emergency"} and not current.resolved:
+                return EventResponse(event_id=current.alert_id,route="urgent_bypass_llm",active_alert=current,
+                                     summary="已有紧急提醒，继续跟进",interaction=demo.interaction(req.user_id))
         if req.user_id == HOME and "simulated_voice_reply" in req.payload:
             raise HTTPException(403, "Simulation disabled for home")
         # Routine sensor heartbeats & life-safety bypasses do NOT consume LLM quota
@@ -363,7 +420,7 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
             "sos_button",
         )
         if not (
-            req.user_id == HOME
+            (req.user_id == HOME or getattr(request.state, "member",None))
             and req.type in ("co_alarm", "gas_alarm", "smoke_alarm", "voice_sos", "sos_button")
         ):
             _enforce_rate(request, uses_llm=uses_llm, home=req.user_id == HOME)
@@ -398,12 +455,33 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
         user_id: str = "elder_001",
     ) -> dict[str, Any]:
         user_id = authorize(request, user_id)
+        member = getattr(request.state, "member", None)
+        if member:
+            key = req.client_reply_id
+            ensure(key,422,"需要本次回答编号")
+            sig = signature(alert_id,req)
+            old = members.prior(member,"reply",key,sig)
+            if old:
+                return old
+            state=demo.interaction(user_id)
+            if not is_distress(req.reply_text):
+                ensure(state.awaiting_reply and alert_id==state.alert_id
+                       and (not req.utterance_id or req.utterance_id==state.utterance_id))
         if user_id == HOME and alert_id == "latest" and not is_distress(req.reply_text):
             raise HTTPException(409, "Specific alert identifier required")
-        if user_id != HOME or not is_distress(req.reply_text):
+        if not is_distress(req.reply_text) or (user_id != HOME and not member):
             _enforce_rate(request, uses_llm=not is_distress(req.reply_text), home=user_id == HOME)
         service = channel(user_id)
-        result = await service.handle_elder_reply(alert_id, req, user_id=user_id)
+        with members.reserve(member,"reply",req.client_reply_id):
+            result = await service.handle_elder_reply(alert_id, req, user_id=user_id)
+        if member:
+            members.access(request)
+            ensure(result.get("ok"))
+            result = {k:v for k,v in result.items() if k in ("ok","is_safe","reply_to_elder")}
+            result.update(members.snapshot(user_id))
+            with members.data.db:
+                members.data.remember(user_id,member.who,"reply",key,sig,result)
+            return result
         return {**result, "interaction": service.interaction(user_id).model_dump()}
 
     @app.post("/api/v1/alerts/{alert_id}/child-action")
@@ -411,13 +489,34 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
         request: Request, alert_id: str, req: ChildActionRequest, user_id: str = "elder_001"
     ) -> dict[str, Any]:
         user_id = authorize(request, user_id)
+        m=getattr(request.state,"member",None)
+        if user_id in members.rooms and req.action in {*VISITS,"request_neighbor_visit"}:
+            raise HTTPException(403,"已配对家庭请使用独立协助接口")
+        if m:
+            ensure(alert_id!="latest" and req.client_action_id,422,"请指定事件和操作编号")
+            sig=signature(alert_id,req)
+            old=members.prior(m,"child",req.client_action_id,sig)
+            if old:
+                return old
+            current=demo._alerts.get(user_id)
+            ensure(current and current.alert_id==alert_id and not current.resolved)
+            if req.action!="report_emergency":
+                ensure(current.version==req.expected_version)
+            ensure(req.action not in {"dismiss","callback_confirmed_safe"},403,"请明确确认处理结果")
         if user_id == HOME and alert_id == "latest":
             raise HTTPException(409, "Specific alert identifier required")
-        if user_id != HOME:
+        if user_id != HOME and not (m and req.action=="report_emergency"):
             _enforce_rate(request)
         service = channel(user_id)
-        result = await service.handle_child_action(alert_id, req, user_id=user_id)
-        return {**result, "interaction": service.interaction(user_id).model_dump()}
+        with members.reserve(m,"child",req.client_action_id):
+            result = await service.handle_child_action(alert_id, req, user_id=user_id)
+        response = {**result, "interaction": service.interaction(user_id).model_dump()}
+        if m:
+            members.access(request)
+            ensure(result.get("ok"))
+            with members.data.db:
+                members.data.remember(user_id,m.who,"child",req.client_action_id,sig,response)
+        return response
 
     @app.post("/api/v1/demo/reset")
     async def reset_demo(request: Request, user_id: str = "elder_001") -> dict[str, Any]:
@@ -426,6 +525,7 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
             raise HTTPException(409, "Start in progress")
         result = demo.reset_demo_state(user_id=user_id)
         if result["ok"]:
+            members.drop(user_id,reset=True)
             competition.clear(user_id)
             await ws_manager.broadcast(user_id, {"kind": "reset", "data": demo.get_snapshot(user_id).model_dump()})
         return result

@@ -14,12 +14,15 @@ import math
 import re
 import time
 import uuid
+from collections.abc import Hashable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
+
+from baijiaan.schemas.events import valid_radar_frame
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
@@ -46,24 +49,50 @@ class _IoTEvent:
 
 
 class _FrozenSensorSelfCheck:
-    """Detects sensors reporting identical frozen numeric values across consecutive windows."""
+    """Keep sensor windows separate by household, device and data origin."""
 
     def __init__(self, freeze_window: int = 3) -> None:
         self.freeze_window = max(2, freeze_window)
-        self._history: dict[str, list[float]] = {}
+        self._history: dict[tuple[str, str, bool], list[Hashable]] = {}
 
-    def record_and_check(self, device_id: str, value: float) -> tuple[bool, str]:
-        if device_id not in self._history and len(self._history) >= 2048:
+    def record_and_check(
+        self, device_id: str, value: Hashable, *, subject_id: str = "", hardware: bool = False
+    ) -> tuple[bool, str]:
+        key = (subject_id, device_id, hardware)
+        if key not in self._history and len(self._history) >= 2048:
             self._history.pop(next(iter(self._history)))
-        hist = self._history.setdefault(device_id, [])
-        hist.append(float(value))
-        hist[:] = hist[-(self.freeze_window + 1) :]
-        if len(hist) >= self.freeze_window and len(set(hist[-self.freeze_window :])) == 1:
+        hist = self._history.setdefault(key, [])
+        hist.append(value)
+        hist[:] = hist[-self.freeze_window :]
+        if len(hist) == self.freeze_window and len(set(hist)) == 1:
             return (
                 False,
                 f"Sensor '{device_id}' reported identical value {value} for {self.freeze_window} consecutive windows (online != working).",
             )
         return True, f"Sensor '{device_id}' reading active ({value})."
+
+    def disconnect(self, subject_id: str, device_id: str, hardware: bool) -> None:
+        self._history.pop((subject_id, device_id, hardware), None)
+
+
+def _liveness_sample(event: _IoTEvent, hardware: bool) -> Hashable | None:
+    p = event.payload
+    if hardware and event.event_type == "presence":
+        # A quiet room can stay at 0, and static energy can saturate at 100.
+        # The counter belongs to the UART parser, never to the HTTP upload loop.
+        if valid_radar_frame(p):
+            return ("frame", p["frame_seq"])
+        moving, still = p.get("moving_energy"), p.get("static_energy")
+        if (type(moving) is int and 0 <= moving <= 100 and type(still) is int
+                and 0 <= still <= 100 and type(p.get("occupied")) is bool):
+            return ("legacy", p["occupied"], moving, still)
+    for key in ("energy", "temperature_c", "humidity_pct"):
+        if key in p:
+            try:
+                return float(p[key])
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 class RemoteIoTRouter:
@@ -100,7 +129,9 @@ class RemoteIoTRouter:
 
         # Tier 1A: Reachability / Liveness offline separation
         raw_state = str(event.payload.get("state", "")).strip().lower()
+        hardware = event.is_real_hardware or event.payload.get("is_real_hardware") is True
         if event.payload.get("online") is False or raw_state in OFFLINE_STATES:
+            self.self_check.disconnect(event.subject_id, event.device_id, hardware)
             self.metrics["device_fault"] += 1
             return {
                 "route": "device_fault",
@@ -114,17 +145,11 @@ class RemoteIoTRouter:
             }
 
         # Tier 1B: Frozen-reading Liveness check ("online != working")
-        numeric_metric = None
-        for key in ("energy", "temperature_c", "humidity_pct"):
-            if key in event.payload:
-                try:
-                    numeric_metric = float(event.payload[key])
-                except (TypeError, ValueError):
-                    numeric_metric = None
-                break
-
-        if numeric_metric is not None:
-            healthy, note = self.self_check.record_and_check(event.device_id, numeric_metric)
+        sample = _liveness_sample(event, hardware)
+        if sample is not None:
+            healthy, note = self.self_check.record_and_check(
+                event.device_id, sample, subject_id=event.subject_id, hardware=hardware
+            )
             if not healthy:
                 self.metrics["device_fault"] += 1
                 return {

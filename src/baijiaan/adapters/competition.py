@@ -32,15 +32,40 @@ _RESOLUTIONS = {
 }
 
 
-def _card(alert_id: str, kind: str, label: str) -> dict:
+_RISK_CARDS = {
+    "CALL_RISK_ADVISORY": (
+        "钱袋子守护 · 可疑来电",
+        "收到可疑来电提醒。请用平时的号码联系家人，核实对方身份。",
+    ),
+    "PAYMENT_RISK_ADVISORY": (
+        "钱袋子守护 · 支付风险提醒",
+        "收到支付风险提示。请联系家人，一起核实收款人身份。",
+    ),
+    "CALL_PAYMENT_ADVISORY": (
+        "钱袋子守护 · 来电与支付提醒",
+        "收到可疑来电与支付信号。请联系家人，一起核实对方身份。",
+    ),
+    "CHILD_NOTIFIED_ADVISORY": (
+        "钱袋子守护 · 转账风险提醒",
+        "检测到可疑来电与大额支付信号。请联系家人，提醒对方先暂停转账，核实收款人身份。",
+    ),
+    "GUARDRAIL_BLOCKED_ADVISORY": (
+        "钱袋子守护 · 可疑指令已拦截",
+        "发现外部消息试图干预守护提醒，系统已拦截其中的指令。请联系家人核实消息来源。",
+    ),
+}
+
+
+def _card(alert_id: str, kind: str, label: str, risk_status: str = "") -> dict:
     # Only fixed copy and a server-generated case number may leave the service.
     number = alert_id if re.fullmatch(r"alt_[0-9a-f]{8}", alert_id) else "未编号"
+    title, label = _RISK_CARDS.get(risk_status, ("联动测试", label))
     return {
         "msg_type": "interactive",
         "card": {
             "header": {
                 "template": "red" if kind == "emergency" else "blue",
-                "title": {"tag": "plain_text", "content": "【比赛模拟】百家安联动测试"},
+                "title": {"tag": "plain_text", "content": f"【比赛模拟】百家安{title}"},
             },
             "elements": [{
                 "tag": "div",
@@ -90,7 +115,10 @@ class CompetitionNotifier:
             event = _MORNING.get(alert.status)
         if alert.resolved or not event:
             return {"sent": False, "reason": "not_notifiable", "receipt": None}
-        receipt = await self._deliver(alert.user_id, alert.alert_id, *event)
+        receipt = await self._deliver(
+            alert.user_id, alert.alert_id, *event,
+            risk_status=alert.status if alert.category == "scam_risk" else "",
+        )
         return {"sent": receipt["feishu_notified"], "receipt": receipt}
 
     async def handle_frame(self, uid: str, kind: str, data: dict) -> None:
@@ -121,7 +149,7 @@ class CompetitionNotifier:
                 # A disconnected WebSocket must not change the bot receipt.
                 return
 
-    async def _deliver(self, uid: str, aid: str, kind: str, label: str) -> Receipt:
+    async def _deliver(self, uid: str, aid: str, kind: str, label: str, *, risk_status: str = "") -> Receipt:
         key = (uid, aid, kind)
         if key in self._history:
             return self._history[key].copy()
@@ -155,7 +183,7 @@ class CompetitionNotifier:
                 if self._history.get(key) is receipt:
                     await self._publish(uid, receipt)
                 return receipt.copy()
-            failure = await self._send(_card(aid, kind, label))
+            failure = await self._send(_card(aid, kind, label, risk_status))
         except asyncio.CancelledError:
             receipt.update(status="failed", reason="cancelled", updated_at=self._clock())
             raise

@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
-from baijiaan.schemas.events import StandardEvent
+from baijiaan.schemas.events import StandardEvent, valid_radar_frame
 
 
 class EventIngestRequest(BaseModel):
@@ -35,7 +35,7 @@ class EventIngestRequest(BaseModel):
         }
         if offline:
             p["online"] = False
-            for key in ("power_w", "energy"):
+            for key in ("power_w", "energy", "frame_seq", "moving_energy", "static_energy", "occupied"):
                 p.pop(key, None)
             return self
         if self.type == "power" and "power_w" not in p:
@@ -44,6 +44,8 @@ class EventIngestRequest(BaseModel):
             raise ValueError("Missing door state")
         if self.type == "presence" and not ({"energy", "occupied"} & p.keys()):
             raise ValueError("Missing presence measurement")
+        if self.type == "presence" and "frame_seq" in p and not valid_radar_frame(p):
+            raise ValueError("Invalid radar frame")
         for key in ("power_w", "energy"):
             if key in p:
                 v = p[key]
@@ -102,6 +104,7 @@ class ActiveAlert(BaseModel):
     accelerated: bool = False
     owner: Literal["unassigned", "family"] = "unassigned"
     visit: Literal["none", "requested", "accepted", "arrived", "unavailable", "backup"] = "none"
+    version: int = 1
     handling: str = ""
     outcome: str = ""
 
@@ -178,6 +181,8 @@ class EventResponse(BaseModel):
 
 
 class ElderReplyRequest(BaseModel):
+    client_reply_id: str | None = Field(default=None, min_length=1, max_length=80)
+    utterance_id: str | None = Field(default=None, max_length=80)
     reply_text: str = Field(max_length=1024)
     channel: Literal["xiaozhi_voice", "tv_remote", "web_sim"] = "web_sim"
 
@@ -185,9 +190,11 @@ class ElderReplyRequest(BaseModel):
 class ChildActionRequest(BaseModel):
     action: Literal[
         "callback_confirmed_safe", "request_neighbor_visit", "dismiss", "take_over",
-        "callback_no_answer", "neighbor_accepted", "neighbor_arrived", "neighbor_unavailable",
+        "callback_connected", "callback_no_answer", "neighbor_accepted", "neighbor_arrived", "neighbor_unavailable",
         "request_backup", "report_emergency", "confirm_resolution",
     ]
+    client_action_id: str | None = Field(default=None, min_length=1, max_length=80)
+    expected_version: int | None = Field(default=None, ge=1)
     note: str = Field(default="", max_length=512)
     outcome: Literal["safe", "professional", "handled"] | None = None
 

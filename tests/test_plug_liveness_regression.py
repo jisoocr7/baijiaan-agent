@@ -99,7 +99,7 @@ async def test_low_wattage_desk_lamp_auto_resolves_morning_alert() -> None:
         assert hub.metrics["openjiuwen_agent"] == 0, "Auto-clear on real power must cost 0 LLM calls"
 
 
-async def test_high_wattage_kettle_still_labeled_boiling() -> None:
+async def test_high_power_does_not_identify_the_appliance() -> None:
     with tempfile.TemporaryDirectory() as td:
         hub = _make_hub(Path(td))
         await hub.ingest_event(
@@ -112,13 +112,15 @@ async def test_high_wattage_kettle_still_labeled_boiling() -> None:
         )
         snap = hub.get_snapshot("elder_001")
         plug = next(d for d in snap.devices if d.device_id == "kettle_plug_01")
-        assert "通电烧水中" in plug.last_value, f"Expected 通电烧水中, got {plug.last_value}"
+        assert plug.name == "智能插座"
+        assert plug.last_value == "1480.0W（通电中）"
+        assert "烧水" not in snap.agent_traces[0].detail
 
 
 async def main() -> None:
     await test_offline_plug_flagged_as_device_fault_and_recovers()
     await test_low_wattage_desk_lamp_auto_resolves_morning_alert()
-    await test_high_wattage_kettle_still_labeled_boiling()
+    await test_high_power_does_not_identify_the_appliance()
     print("ALL 3 SMART PLUG LIVENESS & 5W THRESHOLD REGRESSION TESTS PASSED!")
 
 

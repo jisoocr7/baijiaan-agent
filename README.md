@@ -10,6 +10,12 @@
 
 [公开源码](https://github.com/jisoocr7/baijiaan-agent) · Python 3.11–3.13 · openJiuwen 0.1.21 · Apache-2.0
 
+## 本机体验
+
+在仓库根目录执行 `uv run --frozen --python 3.12 python scripts/serve_rc9.py`。打开[家庭守护演示台](http://127.0.0.1:18479/demo/demo.html)，选择「可疑来电」或「晨间未回应」，再进入「家人提醒」查看处理进度。演示使用临时家庭，关闭外部模型和群通知。
+
+打开[五步联调](http://127.0.0.1:18479/lab/index.html)，点击「运行完整流程」，可以核对成员配对、家庭留言、邻居拒绝、转请其他亲友和家属结案。详见[前后端联调指南](docs/rc9.md)。
+
 ## 没烧水，下一步怎么做？
 
 > 王奶奶平时早上 6:50 左右烧水。今天到了 7:10，插座还没有用电记录。
@@ -74,13 +80,14 @@ with urlopen(request, timeout=30) as response:
 公网使用 HTTP，仅限合成数据。普通演示会话相互隔离，不向飞书群发送通知。请勿输入真实身份、健康数据或凭据。
 
 <details>
-<summary><strong>切换场景</strong> · 修改上面的 scenario，观察七种处理结果</summary>
+<summary><strong>切换场景</strong> · 修改上面的 scenario，观察处理结果。可用场景以当前服务的 /api/v1/scenarios 为准</summary>
 
 | 场景 ID | 观察重点 |
 |---|---|
 | `morning_anomaly_no_reply` | 无人回应，演示时间推进到 L3 家属确认 |
 | `morning_anomaly_elder_ok` | 本人明确报平安，停止升级 |
 | `co_emergency_bypass` | 一氧化碳告警触发 L4 |
+| `scam_call_warning` | 模拟收到可疑来电标记，按授权提醒家属回拨核实 |
 | `scam_transfer_warning` | 提醒暂停可疑转账并核实，不操作账户 |
 | `prompt_injection_defense` | 拦截试图关闭告警的指令 |
 | `daily_greeting_report` | 按授权生成问安摘要 |
@@ -160,7 +167,7 @@ baijiaan-agent/
 │   ├── memory/                        # SQLite 个人作息基线记忆与脱敏/授权持久化
 │   └── api/                           # FastAPI 后端服务（REST + WebSocket + Streamable HTTP /mcp）
 ├── hardware/                          # 米家插座 3 桥接测试包 & ESP32-C3 传感器盒固件
-├── frontend/                          # 前端统一 API 客户端封装（baijiaanApi.js）
+├── frontend/                          # 家庭看板、演示台、成员联调示例与统一 API 客户端
 ├── scripts/                           # 环境校验、端到端冒烟测试、公网验收与一键部署脚本
 └── tests/                             # 自动化回归测试（插座 Liveness + Streamable HTTP /mcp）
 ```
@@ -181,5 +188,7 @@ baijiaan-agent/
 | **Pydantic** | `2.14.4` | https://github.com/pydantic/pydantic | MIT | 强类型事件、告警与接口 Schema 校验 |
 | **HTTPX** | `0.29.0` | https://github.com/encode/httpx | BSD-3-Clause | 飞书 Webhook 卡片推送与 Home Assistant 异步调用 |
 | **python-dotenv** | `1.2.4` | https://github.com/theskumar/python-dotenv | BSD-3-Clause | 本地 `.env` 环境变量加载 |
+| **python-multipart** | `0.0.34` | https://github.com/Kludex/python-multipart | Apache-2.0 | 解析家庭语音留言上传的表单和音频附件 |
+| **FFmpeg / ffprobe** | 外部程序，实测 `9.0.2` | https://github.com/FFmpeg/FFmpeg | 实测构建为 GPL-3.0-or-later | 调用本机 ffprobe 校验留言的编码和时长，仓库不分发二进制程序 |
 | **Home Assistant / Xiaomi Home** | 外部独立部署 | https://github.com/home-assistant/core | Apache-2.0 | 边缘侧米家插座 3 功率/离线遥测采集，仅通过标准 REST API 对接（未合入本仓源码） |
 | **xiaozhi-esp32** | 外部独立硬件端 | https://github.com/78/xiaozhi-esp32 | MIT | 开源 ESP32-S3 实体语音端固件，通过标准通信协议解耦对接（未合入本仓源码） |

@@ -1,0 +1,13 @@
+{
+  "members":[{"role":"child"},{"role":"elder"},{"role":"helper","contact_id":"li"},{"role":"helper","contact_id":"zhang"}],
+  "family_text":{"client_message_id":"cm-1","type":"text","text":"妈，吃早饭了吗？","assist_id":null},
+  "message_frame":{"kind":"message_created","event_id":"evt-1","conversation_id":"family","seq":1,"assist_id":null,"version":0,"message":{"message_id":"m-1","client_message_id":"cm-1","type":"text","text":"妈，吃早饭了吗？","sender_id":"child","sender_role":"child","conversation_id":"family","seq":1,"assist_id":null,"alert_id":null,"created_at":"2026-12-27T00:10:00+00:00"}},
+  "audio_metadata":{"media_id":"aud-1","mime":"audio/webm","bytes":8000,"duration_ms":1050,"status":"ready"},
+  "audio_message":{"client_message_id":"cm-2","type":"audio","media_id":"aud-1","assist_id":null},
+  "request":{"client_action_id":"op-1","expected_version":3,"contact_id":"li"},
+  "progress":{"kind":"assist_updated","event_id":"evt-2","assist_id":"as-2","alert_id":"alt-1","conversation_id":"zhang","contact_id":"zhang","message_id":"m-4","seq":3,"status":"arrived","version":3,"allowed_actions":["submit_feedback","report_emergency"]},
+  "feedback":{"client_action_id":"op-6","expected_version":3,"action":"submit_feedback","result":"person_ok","note":"已见到本人。"},
+  "ended":{"kind":"assist_closed","event_id":"evt-3","assist_id":"as-2","alert_id":"alt-1","conversation_id":"zhang","contact_id":"zhang","status":"closed","feedback":"person_ok","result":"family_confirmed","version":5,"seq":5,"message_id":"m-6","closed_at":"2026-12-27T00:20:00+00:00","allowed_actions":[]},
+  "conflict":{"code":"STATE_CHANGED","message":"协助进度已更新","retryable":false,"request_id":"sample","current":{"assist_id":"as-2","version":3,"status":"arrived"}},
+  "turn":{"client_turn_id":"turn-1","input_type":"text","text":"现在几点了？"}
+}

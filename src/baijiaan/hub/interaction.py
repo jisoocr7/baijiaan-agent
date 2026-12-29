@@ -93,6 +93,8 @@ class InteractionMixin:
         async with self._locks[uid]:
             if self._alerts.get(uid) is not a or a.resolved:
                 return {"ok": False, "message": "提醒已变更"}
+            if req.expected_version is not None and a.version!=req.expected_version:
+                return {"ok":False,"message":"处置版本已更新"}
             if action in VISITS:
                 allowed, visit, label = VISITS[action]
                 if a.visit not in allowed:
@@ -100,6 +102,8 @@ class InteractionMixin:
                 a.visit = visit
             elif action == "take_over":
                 a.owner, label = "family", "家属已接手"
+            elif action == "callback_connected":
+                label = "已接通，等待家属核实"
             elif action == "callback_no_answer":
                 label = "回拨未接听，继续跟进"
             elif action == "confirm_resolution":
@@ -115,6 +119,7 @@ class InteractionMixin:
                 self._cancel(uid)
             else:
                 raise ValueError("Unsupported coordination action")
+            a.version += 1
             a.handling = action
             if a.resolved:
                 a.title = label

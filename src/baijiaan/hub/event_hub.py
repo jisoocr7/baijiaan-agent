@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
 from baijiaan.agents.guardian_agents import BaiJiaAnAgentBrain
+from baijiaan.agents.money_guard import MoneyRisk
 from baijiaan.memory.store import BaiJiaAnMemoryStore, scrub_forbidden_fields
 from baijiaan.schemas.events import StandardEvent
 from baijiaan.schemas.models import (
@@ -188,7 +189,7 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
             metrics=self.get_metrics(),
         )
 
-    def _update_device_from_event(self, event: StandardEvent) -> Optional[DeviceStatus]:
+    def _update_device_from_event(self, event: StandardEvent, *, demo: bool = False) -> Optional[DeviceStatus]:
         self._ensure_user(event.user_id)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         payload = event.payload
@@ -206,6 +207,7 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
             return devices[event.type]
         if event.type == "power":
             dev = devices["kettle_plug_01"]
+            dev.name = "智能插座"
             raw_state = str(payload.get("state", "")).strip().lower()
             is_offline = (payload.get("online") is False) or raw_state in ("offline", "unavailable", "unknown")
             dev.last_seen = now
@@ -222,7 +224,7 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
             dev.self_check_ok = True
             dev.self_check_note = "心跳与功率采样正常"
             if power_w >= 50:
-                dev.last_value = f"{power_w:.1f}W（通电烧水中）"
+                dev.last_value = f"{power_w:.1f}W（通电中）"
             elif power_w >= 5 or raw_state == "on":
                 dev.last_value = f"{power_w:.1f}W（低功率通电中）"
             else:
@@ -242,14 +244,18 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
 
         if event.type == "presence":
             dev = devices["bedroom_radar_01"]
-            energy = float(payload.get("energy", 40.0))
-            occupied = bool(payload.get("occupied", True))
+            if demo and dev.is_real_hardware:
+                # Scenario 07 must not overwrite the paired household's physical reading.
+                dev = dev.model_copy()
+            occupied = payload.get("occupied")
             dev.online = True
             dev.last_seen = now
             dev.is_real_hardware = is_real
             dev.self_check_ok = True
             dev.self_check_note = "辅助信号"
-            dev.last_value = f"{'有人' if occupied else '无人'}（能量值 {energy:.0f}）"
+            dev.last_value = "状态待确认" if occupied is None else ("有人" if occupied else "无人")
+            if "energy" in payload:
+                dev.last_value += f"（能量值 {float(payload['energy']):.0f}）"
             return dev
 
         return None
@@ -274,7 +280,7 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
             if not -5 <= now - stamp <= 300 or (last and stamp < last[0] <= now + 5):
                 return EventResponse(event_id=event.event_id, route="rule_fast_path", ok=False,
                                      summary="已忽略过期、乱序或超前的采样")
-        dev = self._update_device_from_event(event)
+        dev = self._update_device_from_event(event, demo=demo)
         # ------------------------------------------------------------------
         # Tier 0: Life-safety emergency -> BYPASS LLM for sub-second response
         # ------------------------------------------------------------------
@@ -419,24 +425,19 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
                     summary="老人尚未开启「钱袋子守护」分项授权，已遵守最小权限原则跳过监测。",
                 )
             self.metrics["openjiuwen_agent"] += 1
-            opened_bank = bool(event.payload.get("opened_bank_app", True))
-            desc = (
-                f"可疑来电：{event.payload.get('call_risk', '疑似公检法/养生课')}；"
-                f"{'已打开银行/支付应用' if opened_bank else '暂未打开银行应用'}，"
-                f"涉及金额约 {event.payload.get('amount', 8800)} 元（{event.payload.get('merchant_category', '私域养生直播间')}）"
-            )
+            risk = MoneyRisk.from_payload(event.payload)
+            desc = risk.detail
             untrusted = str(event.payload.get("raw_sms_hint", ""))
-            desc = scrub_forbidden_fields(desc)
             mem_ctx = self.memory.memory_context_text(event.user_id)
-            res = await self.brain.analyze_money_risk(profile, desc, mem_ctx, untrusted_text=untrusted)
+            res = await self.brain.analyze_money_risk(profile, risk, mem_ctx, untrusted_text=untrusted)
             if res.guardrail_flagged:
                 desc = "风险信息已隔离，请与家人核实。"
                 self.metrics["guardrail_blocked"] += 1
             consent = self.memory.get_consent(event.user_id)
             if not consent.money_guard:
                 return EventResponse(event_id=event.event_id, route="rule_fast_path", summary="钱袋子守护授权已关闭")
-            if consent.child_share_summary_only:
-                desc = "已识别可疑资金风险，请与家人核实。"
+            if consent.child_share_summary_only and not res.guardrail_flagged:
+                desc = risk.title
             trace_detail = (
                 f"安全护栏已强制拦截恶意提示注入（{res.guardrail_reason}），禁止执行未授权操作并安全提醒老人。"
                 if res.guardrail_flagged
@@ -459,9 +460,9 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
                 title=(
                     "安全护栏拦截：外部可疑消息含提示注入指令"
                     if res.guardrail_flagged
-                    else "钱袋子风险提醒：检测到可疑来电与大额支付信号"
+                    else f"钱袋子风险提醒：{risk.title}"
                 ),
-                status="GUARDRAIL_BLOCKED_ADVISORY" if res.guardrail_flagged else "CHILD_NOTIFIED_ADVISORY",
+                status="GUARDRAIL_BLOCKED_ADVISORY" if res.guardrail_flagged else risk.status,
                 voice_prompt=res.text,
                 timeline=[
                     TimelineItem(time=self._now_hm(), text=desc),
@@ -470,10 +471,10 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
                         text=(
                             "百家安安全护栏已识别并拦截外部恶意指令，同步温和提醒老人核实"
                             if res.guardrail_flagged
-                            else "已由语音终端以中立第三方语气先提醒老人本人（不冻结、不控制）"
+                            else "已生成给本人的核实提醒"
                         ),
                     ),
-                    TimelineItem(time=self._now_hm(), text=f"已仅同步风险摘要给 {profile.child_name} 知情"),
+                    TimelineItem(time=self._now_hm(), text="已生成家属提醒，等待核实"),
                 ],
             )
             current = self._alerts.get(event.user_id)
@@ -522,7 +523,13 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
         if alert is None or alert.resolved or alert_id not in ("latest", alert.alert_id):
             return {"ok": False, "message": "当前无活跃告警"}
 
-        if req.action in VISITS or req.action in ("take_over", "callback_no_answer", "report_emergency", "confirm_resolution"):
+        protected = alert.category in {"emergency", "sos", "scam_risk"} or alert.status == "ESCALATED_AFTER_DISTRESS_REPLY"
+        if protected and (req.action in {"callback_confirmed_safe", "dismiss"} or
+                          (req.action == "confirm_resolution" and req.outcome == "safe")):
+            return {"ok": False, "message": "请核实处置结果或记录专业人员接手"}
+        if alert.category != "morning_anomaly" and (req.action in VISITS or req.action == "request_neighbor_visit"):
+            return {"ok": False, "message": "本次提醒不支持普通上门协助"}
+        if req.action in VISITS or req.action in ("take_over", "callback_connected", "callback_no_answer", "report_emergency", "confirm_resolution"):
             return await self.coordinate(user_id, alert, req)
         if req.action == "request_neighbor_visit" and alert.visit != "none":
             return {"ok": False, "message": "已请求协助"}
@@ -595,6 +602,16 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
             resp = await self.ingest_event(evt, demo=True)
             return resp.model_dump()
 
+        if scenario_id == "scam_call_warning":
+            event = StandardEvent(
+                user_id=user_id,
+                source="mobile.guard",
+                type="scam_risk",
+                payload={"call_risk": "疑似冒充客服"},
+                sensitivity="high",
+            )
+            return (await self.ingest_event(event, demo=True)).model_dump()
+
         if scenario_id == "scam_transfer_warning":
             evt = StandardEvent(
                 user_id=user_id,
@@ -604,6 +621,7 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
                     "call_risk": "陌生境外来电（疑似冒充公检法/高价养生课）",
                     "opened_bank_app": True,
                     "amount": 9800,
+                    "large_payment": True,
                     "merchant_category": "私域直播养生神药",
                 },
                 sensitivity="high",
@@ -711,6 +729,13 @@ class BaiJiaAnEventHub(InteractionMixin, MorningGuard):
                 "badge": "0 Token · 毫秒级直达",
                 "route_type": "urgent_bypass_llm",
                 "description": "高危事件直接跳过 LLM 推理，音箱+电视同步大声播报自救指引并立即通知子女与邻居。",
+            },
+            {
+                "scenario_id": "scam_call_warning",
+                "title": "可疑来电，提醒子女回拨",
+                "badge": "单独来电 · 家人核实",
+                "route_type": "openjiuwen_agent",
+                "description": "模拟收到可疑来电标记，先提醒本人挂断，按授权提示家人回拨核实。",
             },
             {
                 "scenario_id": "scam_transfer_warning",

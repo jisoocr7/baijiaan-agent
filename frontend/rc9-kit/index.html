@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>百家安 · RC9 接口联调</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:6vh 20px;background:#f2f5fb;color:#142944;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:750px;margin:auto}header{display:flex;align-items:center;gap:12px;font-weight:700}
+b{background:#544bc7;color:white;padding:5px 11px;border-radius:11px}small{font-weight:500;margin-left:auto;color:#50708a}
+section{margin-top:34px;padding:clamp(18px,5vw,42px);border:1px solid #dfe5ef;border-radius:23px;background:white}
+h1{margin:0;font-size:clamp(24px,4vw,34px);letter-spacing:-.05em}p{color:#53687e}
+button{background:#5047bc;border:0;color:white;font:inherit;font-weight:650;padding:12px 25px;border-radius:10px;cursor:pointer}
+button:disabled{opacity:.55}ol{padding:0;list-style:none}li{border-top:1px solid #e6eaf2;padding:10px 0}li:before{content:"✓";margin-right:12px;color:#087666}
+output{display:block;color:#076756;font-weight:600;margin-top:18px}a{color:#514cb1}footer{margin:20px 5px;color:#53687e}
+</style>
+<main><header><b>安</b>百家安 <small>RC9　/　静默联调</small></header>
+<section><h1>从家庭留言到邻里协助</h1><p>独立演示家庭 · 四个成员身份 · 两次上门请求<br>本机演示，不拨号、不发群通知。</p>
+<button id="run">运行完整流程</button><ol id="steps"></ol><output id="result" aria-live="polite">等待开始</output></section>
+<footer><a href="/docs">查看接口</a>　·　<a href="./fixtures.json">示例数据</a>　·　每轮创建独立家庭</footer></main>
+<script type="module">
+import {runExample} from "./examples.js";
+import {useDemoSession} from "./baijiaanApi.js";
+const button=document.querySelector("#run"),list=document.querySelector("#steps"),out=document.querySelector("#result");
+button.onclick=async()=>{
+  button.disabled=true;list.replaceChildren();out.textContent="正在核对…";
+  try{
+    useDemoSession(crypto.randomUUID().replaceAll("-",""));
+    await runExample(text=>{const el=document.createElement("li");el.textContent=text;list.append(el)});
+    out.textContent="通过 · 5 项流程核对完成";
+  } catch(e){out.textContent="未完成 · "+e.message;}
+  finally{button.disabled=false;}
+};
+</script></html>

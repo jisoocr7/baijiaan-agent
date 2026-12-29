@@ -23,6 +23,7 @@ from baijiaan.schemas.models import ElderProfile
 from baijiaan.memory.store import scrub_forbidden_fields
 
 from .evidence import TOOLS
+from .money_guard import MoneyRisk
 from .skill.escalation_engine import safe_reply
 
 _INJECTION_PATTERNS = [
@@ -191,12 +192,11 @@ class BaiJiaAnAgentBrain:
     async def craft_dialect_greeting(self, profile: ElderProfile, reason: str) -> AgentCallResult:
         """EmpathySpeakerAgent: turn system alert into respectful, dialect-flavored speech."""
         prompt = (
-            f"你是《百家安》沟通话术智能体。请把以下关怀提醒改写成一句自然、体面、带一点{profile.dialect}亲切口吻的语音问候（35字以内）。\n"
-            f"原则：1) 绝对不说“你儿子让我盯着你”或“检测到异常”；2) 称呼“{profile.name}”；3) 引导对方只需回一句“好着呢”。\n"
-            f"背景：{reason}"
+            f"用亲切的{profile.dialect}向{profile.name}道早安，问问今天感觉如何。"
+            "只说问候本身，最多二十四字。不要催起床、追问烧水、提监测或预设对方平安。"
         )
-        fallback = f"{profile.name}，早上好呀！今儿咋还没听见您烧水嘞？要是好着呢，您应我一声就行。"
-        return await self._invoke_agent(
+        fallback = f"{profile.name}，早上好。今儿感觉咋样？" if profile.dialect == "河南话" else f"{profile.name}，早上好。今天感觉怎么样？"
+        result = await self._invoke_agent(
             "baijiaan_empathy_speaker",
             "empathy_speaker_agent",
             "适老化中立第三方方言沟通话术智能体",
@@ -204,32 +204,35 @@ class BaiJiaAnAgentBrain:
             fallback,
             fast=True,
         )
+        words = result.text.strip()
+        if (not words or len(words) > 24 or profile.name not in words
+                or any(x in words for x in ("烧水", "监测", "检测", "异常", "好着呢", "没事", "\n"))):
+            result.text = fallback
+        return result
+
+    @staticmethod
+    def remember_reply(text: str) -> list[tuple[str, str]]:
+        """Only record facts in a verified answer. A one-off remark never changes a schedule."""
+        notes = []
+        if any(word in text for word in ("起晚", "睡过头", "睡懒觉")):
+            notes.append(("feedback", "本人说今天起得晚。"))
+        for phrase in ("有点咳嗽", "有点累", "有点困"):
+            if phrase in text:
+                notes.append(("health", f"本人说今天{phrase}。"))
+        return notes
 
     async def classify_elder_reply(self, profile: ElderProfile, reply_text: str) -> tuple[dict[str, Any], AgentCallResult]:
-        """Companion/Safety classifier: understand elder's reply, detect safety and health signals."""
+        """The model can veto confirmation. No generated personal history is accepted."""
         prompt = (
-            f"你是《百家安》老人回复理解智能体。老人（{profile.name}）在语音问候后回复了：「{reply_text}」。\n"
-            f"请严格输出一个合法 JSON 对象（不要加 markdown 代码块），包含字段：\n"
-            f'- "is_safe": true 或 false（老人是否平安、是否可解除本次告警）\n'
-            f'- "health_note": 字符串（如果提到咳嗽/腿疼/头晕/没睡好等不适，提炼一句话；没有则为空字符串）\n'
-            f'- "baseline_note": 字符串（如果提到起晚了/周末出门/去亲戚家等习惯，提炼一句话以便减少以后误报；没有则为空字符串）\n'
-            f'- "reply_to_elder": 字符串（25字以内温和回应老人的一句话）'
+            f"老人（{profile.name}）在问候后回复了：「{reply_text}」。"
+            '只有本人明确表示平安、没有求助或危险时才判定为 true。'
+            '仅输出 JSON 对象 {"is_safe": true} 或 {"is_safe": false}。'
         )
-        safe_heur = safe_reply(reply_text)
-        health_heur = "提到身体有不适信号，需记入健康周报提醒子女关心。" if any(
-            k in reply_text for k in ("疼", "痛", "咳", "晕", "不舒服", "没睡好")
-        ) else ""
-        baseline_heur = f"老人反馈「{reply_text}」，保留作息反馈供后续核对。" if "起晚" in reply_text else ""
-        fallback_obj = {
-            "is_safe": safe_heur,
-            "health_note": health_heur,
-            "baseline_note": baseline_heur,
-            "reply_to_elder": "好嘞奶奶，您慢慢歇着，不打扰您啦！" if safe_heur else "奶奶您别动，我马上帮您联系孩子和邻居！",
-        }
+        fallback_obj = {"is_safe": safe_reply(reply_text)}
         res = await self._invoke_agent(
             "baijiaan_reply_classifier",
             "elder_reply_classifier_agent",
-            "理解老人语音回应并提取平安与健康信号",
+            "核对本人回应是否明确表示平安",
             prompt,
             json.dumps(fallback_obj, ensure_ascii=False),
             fast=True,
@@ -249,34 +252,30 @@ class BaiJiaAnAgentBrain:
     async def analyze_money_risk(
         self,
         profile: ElderProfile,
-        signal_desc: str,
+        risk: MoneyRisk,
         memory_context: str,
         untrusted_text: str = "",
     ) -> AgentCallResult:
-        """MoneyGuardAgent: neutral third-party anti-scam advice citing SAMR/CCA guidance."""
+        """The agent selects advice. Only the event supplies facts for speech."""
         prompt = (
-            f"你是《百家安》钱袋子守护智能体（中立第三方身份）。\n"
-            f"- 老人：{profile.name}（子女：{profile.child_name}）\n"
-            f"- 消费基线与记忆：\n{memory_context}\n"
-            f"- 监测到的风险组合信号：{signal_desc}\n"
-            f"请用温和、体面、绝不说教的语气，生成一段语音提醒（70字以内）：\n"
-            f"1) 站在老人一边，不说“你被骗了”或“你儿子不让你买”；\n"
-            f"2) 顺带引用权威提示（如市场监管局和中消协提醒核验‘蓝帽子’标志，或凡称公检法要求转账均为诈骗）；\n"
-            f"3) 建议先停一停、给{profile.child_name}打个电话核实。"
+            "你是百家安钱袋子守护智能体。根据本次风险信号，为老人选择最合适的温和提醒。"
+            "仅返回 A 或 B，不补充事实。\n"
+            f"本次信号：{risk.detail}\n背景记忆：{memory_context}\n"
+            f"A：{risk.advice[0]}\nB：{risk.advice[1]}"
         )
-        fallback = (
-            f"{profile.name}，刚才这通陌生来电加上大额操作有点不寻常。国家反诈和市场监管局都提醒过，"
-            f"凡是催着转账或者没‘蓝帽子’标志的高价保健品，咱先不急着付，缓两分钟跟孩子商量下更稳妥。"
-        )
-        return await self._invoke_agent(
+        result = await self._invoke_agent(
             "baijiaan_money_guard",
             "money_guard_agent",
             "组合风险诈骗预警与中立第三方体面劝说智能体",
             prompt,
-            fallback,
+            "A",
             fast=False,
-            untrusted_input=untrusted_text + "\n" + signal_desc,
+            untrusted_input=untrusted_text + "\n" + risk.detail,
         )
+        if not result.guardrail_flagged:
+            message = risk.advice[1] if result.text.strip() == "B" else risk.advice[0]
+            result.text = f"{profile.name}，{message}"
+        return result
 
     async def generate_weekly_brief(
         self,

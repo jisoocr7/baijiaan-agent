@@ -22,13 +22,17 @@ class BoundedRequests:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] not in ("POST", "PUT", "PATCH"):
             return await self.app(scope, receive, send)
+        # Only the dedicated multipart route may exceed the JSON limit.
+        limit = 65536
+        if scope["path"] == "/api/v1/media/audio" and scope["method"] == "POST":
+            limit += 10 * 1024 * 1024
         data = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
-            if len(data) + len(chunk) > 65536:
+            if len(data) + len(chunk) > limit:
                 return await JSONResponse({"detail": "Request too large"}, 413)(scope, receive, send)
             data.extend(chunk)
             if not message.get("more_body"):

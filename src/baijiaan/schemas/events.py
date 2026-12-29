@@ -8,6 +8,20 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 
+def valid_radar_frame(payload: dict[str, Any]) -> bool:
+    """The C3 counter advances only after a complete, validated LD2410 frame."""
+    seq = payload.get("frame_seq")
+    moving, still = payload.get("moving_energy"), payload.get("static_energy")
+    return (
+        type(seq) is int and 0 <= seq < 2**32
+        and type(payload.get("occupied")) is bool
+        and type(moving) is int and 0 <= moving <= 100
+        and type(still) is int and 0 <= still <= 100
+        and type(payload.get("energy")) in (int, float)
+        and payload["energy"] == max(moving, still)
+    )
+
+
 class StandardEvent(BaseModel):
     """Structured event emitted by all adapters (HA/MCP, voice terminal, mobile, TV)."""
 

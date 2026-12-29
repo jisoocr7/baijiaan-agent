@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fb">
+<title>百家安 · 王奶奶的早晨</title>
+<link rel="stylesheet" href="morning.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="judge.html" aria-label="百家安，返回开头">
+    <svg viewBox="0 0 40 40" width="37" height="37" fill="none" aria-hidden="true">
+      <path d="M3 18 Q3 15 6 13 L17 4 Q20 2 23 4 L34 13 Q37 15 37 18 V31 Q37 37 31 37 H9 Q3 37 3 31Z" fill="#364bbb"/>
+      <path d="M20 31 C7 24 10 15 16 16 Q19 16 20 19 Q22 16 25 16 C31 16 33 24 20 31" fill="white"/>
+    </svg>百家安
+  </a>
+  <span id="kind">模拟家庭</span>
+  <a class="more" href="demo.html">全部场景 <span aria-hidden="true">↗</span></a>
+</header>
+<main>
+  <figure><div id="picture" role="img" aria-label="清晨，王奶奶还在休息"></div></figure>
+  <section id="story" aria-labelledby="title">
+    <div class="at">
+      <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 17h20 M6 21h12 M6 17a6 6 0 0 1 12 0 M12 4v3 M3 8l2 2 M21 8l-2 2"/>
+      </svg>
+      <time id="clock">07:10</time><span id="where">王奶奶家</span>
+    </div>
+    <div id="mascot" hidden></div>
+    <h1 id="title" tabindex="-1">今天早上，<br>水壶还没动静。</h1>
+    <p id="copy">王奶奶平时六点五十就开始烧水。今天晚了二十分钟，小安会怎么做？</p>
+    <div id="choices"></div>
+    <div id="notice" role="status"></div>
+    <details id="events" hidden><summary>查看经过</summary><ol></ol></details>
+  </section>
+</main>
+<footer><span>情景模拟 · 不会拨号或发消息</span><button id="restart" hidden>从头体验</button></footer>
+<noscript>请在浏览器开启 JavaScript 后体验。</noscript>
+<script src="morning.js"></script>
+</body>
+</html>

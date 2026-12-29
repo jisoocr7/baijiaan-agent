@@ -65,12 +65,27 @@ struct Button {
   }
 };
 
+// An already-high external input during demo boot is not a new press. Require a
+// stable release first. Physical home SOS and the board's BOOT button stay direct.
+struct ExternalButton {
+  Button button;
+  Input released;
+  bool armed = false;
+  Event poll(bool pressed, uint32_t now, bool demo, bool longPressTest) {
+    if (demo && !armed) {
+      if (released.sample(!pressed, now, 100) && released.stable) armed = true;
+      return NONE;
+    }
+    return button.poll(pressed, now, demo && longPressTest);
+  }
+};
+
 struct Radar {
   uint8_t buf[64] = {};
   size_t used = 0;
   bool valid = false, occupied = false;
   uint8_t moving = 0, still = 0;
-  uint32_t updated = 0;
+  uint32_t updated = 0, frameSeq = 0;
   bool fresh(uint32_t now) const { return valid && now - updated < 10000; }
 
   void feed(uint8_t b, uint32_t now) {
@@ -91,6 +106,7 @@ struct Radar {
         moving = buf[11];
         still = buf[14];
         updated = now;
+        ++frameSeq;  // Count only complete, validated frames, never upload attempts.
         valid = true;
         used = 0;
       }
@@ -101,11 +117,36 @@ struct Radar {
     }
   }
 };
+
+// Occupancy comes from the target flag, not the motion score. Bound a flapping
+// target to one update per second, keep a heartbeat and report signal loss once.
+struct RadarReporter {
+  bool sent = false, offline = false, occupied = false;
+  uint32_t started = 0, lastReport = 0;
+  Event poll(Radar& radar, uint32_t now, uint32_t heartbeat = 15000) {
+    if (!radar.fresh(now)) {
+      radar.valid = false;
+      if (offline || (!sent && now - started < 10000)) return NONE;
+      offline = true;
+      return OFFLINE;
+    }
+    const uint32_t elapsed = now - lastReport;
+    if (sent && !offline && elapsed < heartbeat &&
+        (occupied == radar.occupied || elapsed < 1000)) return NONE;
+    sent = true;
+    offline = false;
+    occupied = radar.occupied;
+    lastReport = now;
+    return PRESENCE;
+  }
+};
+
 struct Report {
   bja::Event event;
   uint32_t at;
   bool occupied;
   uint8_t moving, still;
+  uint32_t frameSeq;
 };
 
 inline bool eventBody(const Report& r, char* out, size_t capacity) {
@@ -132,8 +173,9 @@ inline bool eventBody(const Report& r, char* out, size_t capacity) {
       if (r.event==OFFLINE)
         n=snprintf(payload,sizeof(payload),R"({"device_id":"bedroom_radar_01","is_real_hardware":true,"online":false,"state":"unavailable"})");
       else n=snprintf(payload,sizeof(payload),
-        R"({"device_id":"bedroom_radar_01","is_real_hardware":true,"occupied":%s,"energy":%d,"moving_energy":%d,"static_energy":%d})",
-        r.occupied?"true":"false",r.moving>r.still?r.moving:r.still,r.moving,r.still);
+        R"({"device_id":"bedroom_radar_01","is_real_hardware":true,"occupied":%s,"energy":%d,"moving_energy":%d,"static_energy":%d,"frame_seq":%lu})",
+        r.occupied?"true":"false",r.moving>r.still?r.moving:r.still,r.moving,r.still,
+        (unsigned long)r.frameSeq);
       break;
     default: return false;
   }

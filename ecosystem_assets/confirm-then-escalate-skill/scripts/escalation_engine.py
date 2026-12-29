@@ -99,6 +99,9 @@ _CONTEXT = re.compile(r"^(?:刚(?:刚)?(?:起床|起身|起来)|起晚|睡晚|�
 
 def is_distress(text: str, keywords=None) -> bool:
     compact = re.sub(r"[\s，。！、,.!…\u200b]+", "", unicodedata.normalize("NFKC", text or "").casefold())
+    # Explicit first-person requests, including a clause after “我不好”.
+    if re.search(r"(?<![不没无别非])(?:需要|急需)(?:你们?|您|大家)?(?:的)?(?:帮助|帮忙|援助)", compact):
+        return True
     if _URGENT.search(compact):
         return True
     return any(k.casefold() in compact for k in (keywords or DEFAULT_DISTRESS_KEYWORDS) if k)

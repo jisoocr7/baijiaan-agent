@@ -13,6 +13,7 @@ static const char WIFI_PASS[] = "你的WiFi密码";
 static const char DEMO_KEY[] = ""; // 留空每次启动独立配对，或与页面共用临时演示值
 static const bool ENABLE_RADAR = true;
 static const bool ENABLE_DOOR = true;
+static const bool ENABLE_BUTTON = true;
 static const bool DEMO_LONG_PRESS_CO = true;
 static const char EVENTS_URL[] = "http://47.110.151.209:8000/api/v1/events";
 // API_TOKEN 仅用于独立家庭部署。比赛配对只填新 DEMO_KEY、HTTPS 地址和 PEM 根证书。
@@ -21,27 +22,33 @@ static const char ROOT_CA[] = "";
 static const bja::Transport MODE = bja::transport(EVENTS_URL, DEMO_KEY, sizeof(API_TOKEN)>1, sizeof(ROOT_CA)>1);
 static const bool HOME_MODE = MODE == bja::HOME_HTTPS;
 static const bool USE_TLS = HOME_MODE || MODE == bja::DEMO_HTTPS;
-static const int DOOR_PIN=4, BUTTON_PIN=5, BOOT_PIN=9, RADAR_RX=6, RADAR_TX=7;
-static const int DOOR_OPEN_STATE=HIGH, BUTTON_PRESSED_STATE=LOW;
-static const uint32_t RADAR_PERIOD=15000;
+static const int DOOR_PIN=4, BUTTON_PIN=5, BJA_BOOT_PIN=9, RADAR_RX=6, RADAR_TX=7;
+static const int DOOR_OPEN_STATE=HIGH, BUTTON_PRESSED_STATE=HIGH;
 static HardwareSerial radarPort(1);
 static bja::Radar radar;
+static bja::RadarReporter radarReporter;
 static bja::Input door;
-static bja::Button button, boot;
+static bja::ExternalButton button;
+static bja::Button boot;
 static String session;
 static bool enabled=false;
-static uint32_t lastRadar=0;
-static bool radarFault=false;
 using bja::Report;
 static QueueHandle_t urgent, doorBox, radarBox;
 
 static void enqueue(bja::Event ev) {
   if (ev == bja::NONE) return;
-  Report r = {ev, millis(), radar.occupied, radar.moving, radar.still};
+  Report r = {ev, ev==bja::PRESENCE ? radar.updated : millis(),
+              radar.occupied, radar.moving, radar.still, radar.frameSeq};
   if (ev == bja::SOS || ev == bja::CO_TEST) {
     if (!xQueueSend(urgent, &r, 0)) Serial.println("[队列已满] 紧急事件未送达");
   } else {
     xQueueOverwrite((ev==bja::OPEN || ev==bja::CLOSED) ? doorBox : radarBox, &r);
+  }
+  if (ev == bja::PRESENCE) {
+    Serial.printf("[采集] 雷达%s 运动 %u 静止 %u 帧 %lu\n",
+                  r.occupied ? "有人" : "无人", (unsigned)r.moving, (unsigned)r.still,
+                  (unsigned long)r.frameSeq);
+    return;
   }
   Serial.printf("[采集] %s\n", ev==bja::SOS ? "SOS" : ev==bja::CO_TEST ? "CO模拟" :
     ev==bja::OPEN ? "门开" : ev==bja::CLOSED ? "门关" : ev==bja::OFFLINE ? "雷达断流" : "雷达采样");
@@ -57,7 +64,7 @@ static void sendReport(const Report& r) {
   if (!http.begin(client, EVENTS_URL)) {
     Serial.println("[HTTP] 初始化失败"); return;
   }
-  http.setConnectTimeout(1800);
+  http.setConnectTimeout(5500);
   http.setTimeout(3000);
   http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   http.addHeader("Content-Type","application/json");
@@ -113,9 +120,12 @@ void setup() {
     Serial.println("[配置错误] 检查上报地址、配对值、根证书和家庭模式"); return;
   }
   pinMode(DOOR_PIN, INPUT_PULLUP);
-  pinMode(BUTTON_PIN, BUTTON_PRESSED_STATE==LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
-  pinMode(BOOT_PIN, INPUT_PULLUP);
-  if (ENABLE_RADAR) radarPort.begin(256000,SERIAL_8N1,RADAR_RX,RADAR_TX);
+  if (ENABLE_BUTTON) pinMode(BUTTON_PIN, BUTTON_PRESSED_STATE==LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
+  pinMode(BJA_BOOT_PIN, INPUT_PULLUP);
+  if (ENABLE_RADAR) {
+    radarPort.begin(256000,SERIAL_8N1,RADAR_RX,RADAR_TX);
+    radarReporter.started=millis();
+  }
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID,WIFI_PASS);
   if (!HOME_MODE) {
@@ -143,19 +153,17 @@ void setup() {
 void loop() {
   if (!enabled) { delay(500); return; }
   uint32_t now=millis();
-  enqueue(button.poll(digitalRead(BUTTON_PIN)==BUTTON_PRESSED_STATE,now,!HOME_MODE && DEMO_LONG_PRESS_CO));
-  enqueue(boot.poll(digitalRead(BOOT_PIN)==LOW,now,false));
+  if (ENABLE_BUTTON) {
+    bool wasArmed=button.armed;
+    enqueue(button.poll(digitalRead(BUTTON_PIN)==BUTTON_PRESSED_STATE,now,!HOME_MODE,DEMO_LONG_PRESS_CO));
+    if (!wasArmed && button.armed) Serial.println("[采集] 外接红键已就绪");
+  }
+  enqueue(boot.poll(digitalRead(BJA_BOOT_PIN)==LOW,now,false));
   if (ENABLE_DOOR && door.sample(digitalRead(DOOR_PIN)==DOOR_OPEN_STATE,now,120))
     enqueue(door.stable?bja::OPEN:bja::CLOSED);
   if (ENABLE_RADAR) {
     for (int i=0;i<256 && radarPort.available();++i) radar.feed(radarPort.read(),now);
-    bool fresh=radar.fresh(now);
-    if (!fresh) radar.valid=false;
-    if (now-lastRadar>=RADAR_PERIOD || (radarFault && fresh)) {
-      lastRadar=now;
-      if (fresh || !radarFault) enqueue(fresh?bja::PRESENCE:bja::OFFLINE);
-      radarFault=!fresh;
-    }
+    enqueue(radarReporter.poll(radar,now));
   }
   delay(5);
 }

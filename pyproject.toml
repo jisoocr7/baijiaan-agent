@@ -11,6 +11,7 @@ dependencies = [
     "openjiuwen==0.1.21",
     "pydantic>=2.7.0",
     "python-dotenv>=1.0.1",
+    "python-multipart==0.0.34",
     "uvicorn>=0.55.0",
 ]
 
