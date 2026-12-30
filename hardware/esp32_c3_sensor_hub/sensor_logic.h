@@ -123,16 +123,35 @@ struct Radar {
 struct RadarReporter {
   bool sent = false, offline = false, occupied = false;
   uint32_t started = 0, lastReport = 0;
+  bool waitingAfterClose = false;
+  uint32_t closeSeq = 0;
+
+  void doorChanged(Radar& radar, bool open) {
+    waitingAfterClose = !open;
+    if (!open) {
+      closeSeq = radar.frameSeq;
+      radar.used = 0;  // Reject a partial frame that started before the closing edge.
+    }
+  }
+
+  bool hasPostCloseFrame(const Radar& radar) const {
+    return waitingAfterClose && radar.frameSeq != closeSeq;  // Includes UINT32_MAX -> 0.
+  }
+
   Event poll(Radar& radar, uint32_t now, uint32_t heartbeat = 15000) {
     if (!radar.fresh(now)) {
       radar.valid = false;
       if (offline || (!sent && now - started < 10000)) return NONE;
+      waitingAfterClose = false;
       offline = true;
       return OFFLINE;
     }
+    // Suppress pre-close data even if a deferred change or heartbeat is due.
+    if (waitingAfterClose && !hasPostCloseFrame(radar)) return NONE;
     const uint32_t elapsed = now - lastReport;
-    if (sent && !offline && elapsed < heartbeat &&
+    if (!waitingAfterClose && sent && !offline && elapsed < heartbeat &&
         (occupied == radar.occupied || elapsed < 1000)) return NONE;
+    waitingAfterClose = false;
     sent = true;
     offline = false;
     occupied = radar.occupied;

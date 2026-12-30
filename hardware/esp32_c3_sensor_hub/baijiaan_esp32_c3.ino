@@ -159,10 +159,21 @@ void loop() {
     if (!wasArmed && button.armed) Serial.println("[采集] 外接红键已就绪");
   }
   enqueue(boot.poll(digitalRead(BJA_BOOT_PIN)==LOW,now,false));
-  if (ENABLE_DOOR && door.sample(digitalRead(DOOR_PIN)==DOOR_OPEN_STATE,now,120))
+  if (ENABLE_DOOR && door.sample(digitalRead(DOOR_PIN)==DOOR_OPEN_STATE,now,120)) {
+    if (ENABLE_RADAR) {
+      // Discard only bytes already queued at close; don't drain the live UART indefinitely.
+      if (!door.stable) {
+        for (int pending=radarPort.available();pending>0;--pending) radarPort.read();
+      }
+      radarReporter.doorChanged(radar,door.stable);
+    }
     enqueue(door.stable?bja::OPEN:bja::CLOSED);
+  }
   if (ENABLE_RADAR) {
-    for (int i=0;i<256 && radarPort.available();++i) radar.feed(radarPort.read(),now);
+    for (int i=0;i<256 && radarPort.available();++i) {
+      radar.feed(radarPort.read(),now);
+      if (radarReporter.hasPostCloseFrame(radar)) break;
+    }
     enqueue(radarReporter.poll(radar,now));
   }
   delay(5);

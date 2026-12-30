@@ -27,7 +27,69 @@ static void verifyPress(unsigned width) {
   assert(key.armed && sos==(width>=35 && width<2000) && test==(width>=2000));
 }
 
+static void verifyDoorRadar() {
+  Radar r;
+  RadarReporter gate;
+  frame(r,100,1,80,0);
+  assert(gate.poll(r,100)==PRESENCE);
+  gate.doorChanged(r,true);
+  frame(r,300,1,74,20);
+  assert(gate.poll(r,300)==NONE);
+  // A frame spanning the closing edge is not new evidence.
+  const uint8_t split[]={0xf4,0xf3,0xf2,0xf1,13,0,2,0xaa,1,2,0,44,0,0,0,0,0,0x55,0,0xf8,0xf7,0xf6,0xf5};
+  for (unsigned i=0;i<12;++i) r.feed(split[i],310);
+  gate.doorChanged(r,false);
+  for (unsigned i=12;i<sizeof(split);++i) r.feed(split[i],320);
+  assert(!gate.hasPostCloseFrame(r) && gate.poll(r,320)==NONE);
+  frame(r,330,4,2,0);
+  frame(r,340,1,101,0);
+  assert(!gate.hasPostCloseFrame(r) && gate.poll(r,340)==NONE);
+  frame(r,350,1,29,0);
+  assert(gate.hasPostCloseFrame(r) && gate.poll(r,350)==PRESENCE);
+  assert(!gate.hasPostCloseFrame(r) && gate.poll(r,355)==NONE);
+  frame(r,400,1,21,0);
+  assert(gate.poll(r,400)==NONE);
+  // Normal change throttling and the 15 s heartbeat are still relative to the last report.
+  frame(r,500,0,0,0);
+  assert(gate.poll(r,1349)==NONE && gate.poll(r,1350)==PRESENCE);
+  frame(r,16349,0,0,0);
+  assert(gate.poll(r,16349)==NONE && gate.poll(r,16350)==PRESENCE);
+
+  // A reopen cancels the pending one-shot. The next close takes its own snapshot.
+  gate.doorChanged(r,false);
+  gate.doorChanged(r,true);
+  frame(r,16400,0,0,0);
+  assert(gate.poll(r,16400)==NONE);
+  gate.doorChanged(r,false);
+  frame(r,16500,0,0,0);
+  assert(gate.poll(r,16500)==PRESENCE);
+  // No deferred edge or due heartbeat may release a pre-close frame.
+  frame(r,16700,2,60,5);
+  assert(gate.poll(r,16700)==NONE);
+  gate.doorChanged(r,false);
+  assert(gate.poll(r,17500)==NONE);
+  assert(gate.poll(r,26700)==OFFLINE && gate.poll(r,26705)==NONE);
+  frame(r,26800,2,55,3);
+  assert(!gate.hasPostCloseFrame(r) && gate.poll(r,26800)==PRESENCE);
+  frame(r,41799,2,22,4);
+  gate.doorChanged(r,false);
+  assert(gate.poll(r,41800)==NONE);
+  frame(r,41801,2,24,5);
+  assert(gate.poll(r,41801)==PRESENCE);
+
+  // Sequence and millis counters both wrap. Equality, not absolute order, tests freshness.
+  r.frameSeq=0xfffffffeu;
+  frame(r,0xfffffff0u,2,25,5);
+  assert(gate.poll(r,0xfffffff0u)==PRESENCE);
+  gate.doorChanged(r,false);
+  assert(gate.poll(r,0xfffffff1u)==NONE);
+  frame(r,8,2,26,5);
+  assert(r.frameSeq==0 && gate.hasPostCloseFrame(r) && gate.poll(r,8)==PRESENCE);
+  assert(gate.poll(r,9)==NONE);
+}
+
 int main() {
+  verifyDoorRadar();
   const unsigned widths[]={0,10,193,196,258,269,1999,2000,3683,3716,4560,4910};
   for (auto w : widths) verifyPress(w);
   ExternalButton held;

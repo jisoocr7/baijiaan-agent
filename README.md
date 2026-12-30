@@ -12,6 +12,16 @@
 
 ## 本机体验
 
+在仓库根目录运行 `uv run --frozen --python 3.12 python scripts/serve_stage.py`，或在 Windows 双击 `start-stage.cmd`。启动后打开[三端联动](http://127.0.0.1:18480/demo/)。演示使用隔离家庭和模拟设备输入，不读取家庭配置，不向真实设备、群聊或外部模型发送消息。
+
+1. 选择「晨间问安」，在老人端点小安，输入「我没事」。确认子女端同步更新。
+2. 再次问安，点击「求助」。刷新后在子女端核对求助仍然存在。
+3. 恢复日常后，在更多场景选择晨间未回应。由子女端跟进，模拟回拨未接通，请邻里协助并记录结果。家属核实后结案。
+
+[电视大屏](http://127.0.0.1:18480/demo/tv.html)和[评委端](http://127.0.0.1:18480/demo/rc8.html#home)使用同一浏览器的演示状态。另一个浏览器可独立体验。具体配置见[部署说明](docs/deployment.md)和[双机固件](hardware/rc18/README.md)。
+
+### 接口联调与家庭留言
+
 在仓库根目录执行 `uv run --frozen --python 3.12 python scripts/serve_rc9.py`。打开[家庭守护演示台](http://127.0.0.1:18479/demo/demo.html)，选择「可疑来电」或「晨间未回应」，再进入「家人提醒」查看处理进度。演示使用临时家庭，关闭外部模型和群通知。
 
 打开[五步联调](http://127.0.0.1:18479/lab/index.html)，点击「运行完整流程」，可以核对成员配对、家庭留言、邻居拒绝、转请其他亲友和家属结案。详见[前后端联调指南](docs/rc9.md)。
@@ -54,7 +64,7 @@
 
 [前端接入指南](docs/competition.md) · [检查网页发布状态](http://47.110.151.209:8000/api/v1/frontend/status) · [静态托管与 HTTPS](docs/hosting.md)
 
-评委体验保持静默。授权联动时，家属可追踪同一条告警的求助、接手和结案通知，页面区分发送中、已受理、失败和未发送。三张卡片已在本机模拟通道通过验证。当前公网尚未接入独立测试群、正式网页构建及 HTTPS。
+评委体验保持静默。授权联动时，家属可追踪同一条告警的求助、接手和结案通知，页面区分发送中、已受理、失败和未发送。三张卡片已在本机模拟通道通过验证。公网发布版本由服务端配置决定，真机家属通道独立使用 HTTPS 和限时授权。
 
 ## 试一次紧急直达
 
@@ -166,8 +176,8 @@ baijiaan-agent/
 │   ├── adapters/                      # Home Assistant / 边缘桥接 / 飞书卡片通知适配器
 │   ├── memory/                        # SQLite 个人作息基线记忆与脱敏/授权持久化
 │   └── api/                           # FastAPI 后端服务（REST + WebSocket + Streamable HTTP /mcp）
-├── hardware/                          # 米家插座 3 桥接测试包 & ESP32-C3 传感器盒固件
-├── frontend/                          # 家庭看板、演示台、成员联调示例与统一 API 客户端
+├── hardware/                          # 插座桥接、C3 采集及 rc18 双机固件
+├── frontend/                          # stage 三端联动及大屏、家庭看板、成员联调与 API 客户端
 ├── scripts/                           # 环境校验、端到端冒烟测试、公网验收与一键部署脚本
 └── tests/                             # 自动化回归测试（插座 Liveness + Streamable HTTP /mcp）
 ```
@@ -192,3 +202,9 @@ baijiaan-agent/
 | **FFmpeg / ffprobe** | 外部程序，实测 `9.0.2` | https://github.com/FFmpeg/FFmpeg | 实测构建为 GPL-3.0-or-later | 调用本机 ffprobe 校验留言的编码和时长，仓库不分发二进制程序 |
 | **Home Assistant / Xiaomi Home** | 外部独立部署 | https://github.com/home-assistant/core | Apache-2.0 | 边缘侧米家插座 3 功率/离线遥测采集，仅通过标准 REST API 对接（未合入本仓源码） |
 | **xiaozhi-esp32** | 外部独立硬件端 | https://github.com/78/xiaozhi-esp32 | MIT | 开源 ESP32-S3 实体语音端固件，通过标准通信协议解耦对接（未合入本仓源码） |
+| Arduino-ESP32 | 3.3.13 | https://github.com/espressif/arduino-esp32 | LGPL-2.1 | 双机开发板支持及无线通信 |
+| ESP-SR | 2.6.2 | https://github.com/espressif/esp-sr | Espressif MIT，仅限乐鑫产品 | S3 本地命令词识别，模型单独获取 |
+| pySerial | 3.5 | https://github.com/pyserial/pyserial | BSD | 可选串口采集 |
+| esptool | 5.3.1 | https://github.com/espressif/esptool | GPL-2.0-or-later | 可选主机临时联调工具 |
+| sherpa-onnx | 2.0.4 | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0 | 可选电脑端语音识别及合成 |
+| llama-cpp-python | 0.3.38 | https://github.com/abetlen/llama-cpp-python | MIT | 可选电脑端本地文本对话 |

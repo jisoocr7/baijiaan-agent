@@ -1,5 +1,42 @@
 # 部署说明
 
+## 三端联动快速启动
+
+使用 Python 3.12 和 uv。在完整仓库根目录执行以下命令。
+
+```sh
+uv sync --frozen --python 3.12
+uv run --frozen python scripts/serve_stage.py
+```
+
+打开 [三端演示](http://127.0.0.1:18480/demo/)。如端口占用，可追加 `--port 18481` 并同步更换浏览器端口。服务只监听本机回环地址，使用临时数据库，退出后清理。首次运行需要下载锁定的依赖。
+
+| 用途 | 路径 | 行为 |
+|---|---|---|
+| 三端同步 | `/demo/` 或 `/demo/stage.html` | 老人、家属和邻里操作经过后端确认。同一浏览器刷新可恢复进度 |
+| 评委与大屏 | `/demo/rc8.html#home`、`/demo/tv.html` | 与三端同源，使用同一浏览器会话 |
+| 故事导览 | `/demo/judge.html` | 离线故事，与交互演示分开 |
+| 状态与操作 | `/link/state`、`/link/step` | 由网页使用。演示连接不开放硬件写入 |
+| 异地回执 | `/link18/` | 仅在独立配置授权文件的 HTTPS 环境启用，参见[双机接入](../hardware/rc18/README.md) |
+
+三端浏览器使用文字应答、预录语音和浏览器播报。插座使用模拟低功率序列，未接入真实家庭。普通部署可在启动单进程 FastAPI 前设置 `BAIJIAAN_FRONTEND_DIR=frontend/stage`，通过同一域名和端口提供页面及接口。此选项不改变既有部署默认值。演示会话保存在进程内，重启后重新进入。不同体验者应使用不同浏览器配置文件。
+
+### 本机可选语音与串口
+
+独立的本机演练入口为 `uv run --frozen python -m baijiaan.stage.server15 --open`，监听 127.0.0.1 的 5215 端口。仅在专用演练设备上明确指定串口时接入设备。RC18 独立双机运行不依赖电脑串口，勿同时占用正在联动的设备。
+
+电脑端扩展使用用户主目录下的 `.baijiaan`。语音识别使用 `asr/model.int8.onnx` 与 `asr/tokens.txt`（SenseVoice），合成使用 `tts/` 下的 Kokoro 中文模型、音色表、词典和分词文件，对话使用 `chat/Qwen3-0.6B-Q8_0.gguf`。旧式 RAM 演练另需 `ram/bja_voice.bin` 和 `ram/ram.sha256`。这些外部资源均不随公开源码分发。缺少语音资源时可用文字完成报平安与求助。普通三端体验无需配置上述资源。
+
+### 自动化验收
+
+```sh
+uv run --frozen --extra dev python -m pytest tests -q
+uv run --frozen python scripts/measure_tier_zero.py tier0.jsonl
+uv run --frozen python scripts/soak_public.py steady.jsonl --local-port 18480 --seconds 1800
+```
+
+稳态检查需要先启动三端服务，日志文件使用新文件名。检查健康状态、场景、WebSocket、MCP 和合成路由。紧急事件计时取决策阶段，网络传输和手机送达需另测。实物装配后再做双机采集、拾音和跨网确认。
+
 > **参赛作品**：《百家安 —— 做老百姓的 Agent》（百事可安队 · 设备互联赛道）  
 > **公网演示后端（阿里云杭州 ECS）**：`http://47.110.151.209:8000`（Swagger 文档：`http://47.110.151.209:8000/docs`）
 
