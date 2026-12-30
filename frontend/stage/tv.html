@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'">
+<title>小安在家 · 百家安</title>
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="tv15.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i></i></div>
+<header><img src="assets/mark.svg" alt="">百家安</header>
+<main>
+ <div class="copy">
+  <div id="date"></div><time id="clock"></time>
+  <div role="status" aria-live="polite" aria-atomic="true">
+   <h1 id="line">小安正在连接</h1>
+   <p id="hint"></p>
+  </div>
+ </div>
+ <div class="friend" aria-hidden="true"><div></div></div>
+</main>
+<div id="notice" hidden></div>
+<nav aria-label="屏幕控制">
+ <a href="stage.html" id="back">返回联动页</a>
+ <button id="full">全屏显示</button>
+</nav>
+<script src="pack13.js"></script>
+<script src="tv15.js"></script>
+</body>
+</html>

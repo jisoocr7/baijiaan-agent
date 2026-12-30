@@ -162,7 +162,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--seconds", type=int, default=1800)
     parser.add_argument("--service", action="store_true")
+    parser.add_argument("--local-port", type=int, help="Probe only the local demo on 127.0.0.1")
     args = parser.parse_args()
+    if args.local_port is not None:
+        if args.service or not 1024 <= args.local_port <= 65535:
+            parser.error("Use a local port in 1024..65535 without --service")
+        BASE = f"http://127.0.0.1:{args.local_port}"
     if args.seconds <= 0 or args.seconds % 10:
         parser.error("seconds must be a positive multiple of 10")
     run(args.output, args.seconds, args.service)

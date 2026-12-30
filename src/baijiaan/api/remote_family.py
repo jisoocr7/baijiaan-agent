@@ -1,0 +1,105 @@
+"""Opt-in, single-family short-lived test channel. Never accepts media."""
+import hashlib
+import json
+import sqlite3
+import time
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Seen(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    id: int = Field(ge=0, le=4294967295)
+
+
+class Update(Seen):
+    s: int = Field(ge=0, le=7)
+    src: int = Field(ge=0, le=3)
+    got: int = Field(ge=0, le=1)
+    fresh: int = Field(ge=0, le=1)
+    live: int = Field(ge=0, le=1)
+
+
+def family_router(directory: Path) -> APIRouter:
+    router = APIRouter(prefix="/link18", include_in_schema=False)
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+               "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+               "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}
+
+    def authorize(req: Request, role: Literal["device", "reader"]):
+        if req.scope.get("scheme") != "https":
+            raise HTTPException(403, "HTTPS required")
+        auth = req.headers.get("authorization", "")
+        if not auth.startswith("Bearer ") or len(auth) != 55:
+            raise HTTPException(401)
+        digest = hashlib.sha256(auth[7:].encode()).hexdigest()
+        entry = json.loads((directory/"sessions.json").read_text("utf8")).get(digest)
+        if not entry or entry[0] != role or entry[2] <= time.time():
+            raise HTTPException(403)
+        return entry[1]
+
+    def store(room, item=None, seen=None):
+        now = int(time.time())
+        db = sqlite3.connect(directory/"status.sqlite3", timeout=3)
+        try:
+            db.execute("BEGIN IMMEDIATE" if item or seen is not None else "BEGIN")
+            db.execute("CREATE TABLE IF NOT EXISTS rooms(room INTEGER PRIMARY KEY, data TEXT)")
+            row = db.execute("SELECT data FROM rooms WHERE room=?", (room,)).fetchone()
+            d = json.loads(row[0]) if row else {}
+            if item:
+                if item.id != d.get("id"):
+                    if item.id in d.get("retired", []):
+                        raise HTTPException(409, "previous event")
+                    if d.get("s") == 4 and not d["got"] and item.s != 4:
+                        raise HTTPException(409, "pending help")
+                    retired = ([d["id"]] + d.get("retired", []))[:32] if d else []
+                    d = dict(id=item.id, s=0, got=0, board=0, first=now, retired=retired)
+                if d["s"] == 4 and item.s != 4:
+                    raise HTTPException(409)
+                if d["s"] in (3, 5, 6) and item.s not in (d["s"], 4):
+                    raise HTTPException(409)
+                d.update(s=item.s, src=item.src, fresh=item.fresh, live=item.live, last=now,
+                         board=max(d["board"], item.got), got=max(d["got"], item.got))
+            if seen is not None:
+                if seen != d.get("id") or d.get("s") not in (4, 5):
+                    raise HTTPException(409, "refresh")
+                d["got"] = 1
+            if item or seen is not None:
+                db.execute("INSERT OR REPLACE INTO rooms VALUES(?,?)", (room, json.dumps(d)))
+            db.commit()
+        finally:
+            db.close()
+        if not d:
+            return {"online": False, "s": -1}
+        d.pop("retired", None)
+        d["online"] = bool(d.pop("live") and now-d["last"] <= 19)
+        d["age"] = max(0, now-d.pop("first"))
+        return d
+
+    @router.get("/")
+    def family(request: Request):
+        if request.scope.get("scheme") != "https":
+            raise HTTPException(403)
+        page = directory / "family.html"
+        if not page.is_file():
+            page = Path(__file__).with_name("remote_family.html")
+        return HTMLResponse(page.read_text("utf8"), headers=headers)
+
+    @router.post("/send")
+    def receive(request: Request, item: Update):
+        d = store(authorize(request, "device"), item=item)
+        return PlainTextResponse(str(d["got"])+"\n", headers=headers)
+
+    @router.get("/state")
+    def read(request: Request):
+        return JSONResponse(store(authorize(request, "reader")), headers=headers)
+
+    @router.post("/seen")
+    def confirm(request: Request, item: Seen):
+        return JSONResponse(store(authorize(request, "reader"), seen=item.id), headers=headers)
+
+    return router

@@ -30,3 +30,7 @@ packages = ["src/baijiaan"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "ecosystem_assets/confirm-then-escalate-skill/scripts/escalation_engine.py" = "baijiaan/agents/skill/escalation_engine.py"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

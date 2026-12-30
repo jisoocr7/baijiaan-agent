@@ -1,0 +1,168 @@
+/* Voice occupies the same landscape, with a single line of primary actions. */
+.rc8 #view8 .elder {min-height:100svh;min-height:100dvh;isolation:isolate}
+.rc8 #view8 .elder .buttons8{width:min(90%,1150px);display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:clamp(10px,2vw,32px);align-items:center;bottom:max(4.8dvh,env(safe-area-inset-bottom),14px);z-index:3}
+.rc8 #view8 .elder .buttons8 :is(#find11,#speak84,.risk8){display:flex;justify-content:center;align-items:center;min-width:0;grid-area:auto;min-height:clamp(60px,8.5dvh,88px);gap:.38em;padding:.42em .85em;font-weight:700;font-size:clamp(20px,2vw,32px);white-space:nowrap;transition:transform .15s ease,box-shadow .18s ease}
+.rc8 #view8 .elder .buttons8 #find11{justify-self:start}
+.rc8 #view8 .elder .buttons8 .risk8{justify-self:end;background:#b52341}
+.rc8 #view8 .elder .buttons8 #speak84{background:linear-gradient(120deg,#594ac7,#4535a2);font-size:clamp(23px,2.15vw,36px);color:white;border:2px solid #fff9;box-shadow:0 7px 24px #32226b44,0 2px 6px #22165721;min-height:clamp(65px,9.5dvh,98px);width:100%;max-width:13em;justify-self:center}
+.rc8 #view8 .elder .buttons8 #speak84 svg{width:1.35em;height:1.35em}
+.rc8 #view8 .elder .buttons8 button:active{transform:scale(.96)}
+.rc8 #view8 .elder .buttons8 .risk8:disabled{opacity:1;color:#a11c39;background:#ffeff1}
+.rc8 #view8 .elder[data-tone=danger] .copy8 p{color:var(--time-ink)}
+.rc8 #view8 .elder .body8{padding-bottom:5vh}
+.rc8 #view8 .elder .art8{height:min(57dvh,40vw)}
+.rc8 #view8 .elder .body8 .copy8 #voice11{font-size:clamp(17px,1.6vw,22px);line-height:1.35;margin-top:12px;max-width:100%}
+.rc8 #view8 .elder .body8 .copy8 #voice11:not(:empty){background:#ffffffed;color:#363369;padding:8px 16px}
+.rc8 #view8 .elder .body8 .copy8 #voice11[data-live=yes]{background:#e5fff2;color:#11654c}
+.rc8 #family11 .relatives12{display:grid;gap:12px}
+.rc8 #family11 .relatives12 button{width:100%;border-radius:21px;min-height:68px;gap:12px;font-size:23px}
+.rc8 #family11 .relatives12 button svg{width:26px;height:26px}
+.rc8 #family11 h2{margin-block:10px 20px}
+.rc8 #family11 p{text-align:center}
+.rc8 #prefsSheet button#return11{width:auto;margin:0 0 10px;padding:6px 10px}
+.rc8 #prefsSheet h3{margin:.5em 0;font-size:18px}
+.rc8 #prefsSheet h2{margin:0 0 18px}
+.rc8 #prefsSheet .accent13{display:flex;gap:10px}
+.rc8 #prefsSheet button{margin:6px auto;min-height:46px;font-size:17px}
+.rc8 #prefsSheet p{font-size:15px;margin:.65em 0}
+.rc8 #prefsSheet #sample13{border:0;background:none;color:#46349e}
+.rc8 .start11 a.stageLink13{display:inline-flex;align-items:center;padding:12px 20px;font-size:17px;min-height:49px;color:#fff;background:#5140b1;text-decoration:none;border-radius:35px;font-weight:700;box-shadow:0 3px 16px #241c5121}
+.rc8.onStage13 .top{display:none}
+.rc8.onStage13.sub13 .top{display:flex}
+.rc8.onStage13.sub13 .top>:not(#return12){display:none}
+.rc8.onStage13:not([data-page=elder]) .r-shell{padding-top:12px}
+.rc8.onStage13 #message:not(:empty){max-height:5em}
+.rc8.onStage13:not(.sub13) #view8 .elder .body8{margin-top:6dvh}
+.rc8.onStage13 #view8 .elder .buttons8{bottom:15px}
+.rc8:has(#talk84[open]){overflow:hidden}
+.rc8[data-speech] .top,.rc8[data-speech] #view8 .elder :is(.copy8,.buttons8),.rc8[data-speech] #message{visibility:hidden}
+.rc8[data-speech=live] #view8 .elder:not([data-mood=alarm]) .art8 .xa-figure{background:url(assets/poses.png) 93.9% 0/400% 218.8% no-repeat}
+.rc8[data-speech] #view8 .elder .art8{height:min(49dvh,36vw);margin-right:2vw}
+.rc8 #talk84[open]{display:grid;position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;padding:0 6vw;grid-template-rows:auto 1fr auto;background:none;color:var(--time-ink);border:0;box-shadow:none;border-radius:0;overflow:hidden}
+.rc8 #talk84::backdrop{background:none;backdrop-filter:none}
+.rc8 #talk84 .navVoice13{display:flex;align-items:center;gap:16px;padding-top:max(3.4dvh,12px)}
+.rc8 #talk84 .navVoice13 button{display:flex;align-items:center;color:#373265;background:#ffffffed;border:none;border-radius:36px;font-size:clamp(17px,1.5vw,24px);padding:8px 18px;min-height:48px;min-width:unset;margin:0;width:auto;line-height:1.3}
+.rc8 #talk84 .navVoice13 #clear12{background:none;margin-left:auto;color:inherit;font-size:clamp(16px,1.3vw,20px)}
+.rc8 #talk84 .navVoice13 #help13{background:#b52341;color:white;padding-inline:1.4em}
+.rc8 #talk84 .lines13{align-self:center;width:51%;overflow-y:auto;max-height:min(50dvh,570px);padding:0 2vw;overflow-wrap:anywhere;scrollbar-width:thin}
+#stageLabel13{display:inline-flex;align-items:center;gap:.55em;font-weight:700;font-size:clamp(20px,1.9vw,32px);margin-bottom:.6em}
+#stageLabel13:before{content:'';width:.55em;height:.55em;display:inline-block;background:#2ab796;border:2px solid white;border-radius:50%}
+.rc8 #talk84 #heard84{color:inherit;font-size:clamp(19px,2vw,32px);margin:0 0 .4em;font-weight:500;opacity:.92}
+.rc8 #talk84 #heard84:before{content:'您说　';font-size:.8em;opacity:.8}
+.rc8 #talk84 #words84{font-size:clamp(28px,min(3.6vw,5.5vh),60px);color:inherit;font-weight:700;letter-spacing:.01em;line-height:1.44;margin:0;text-wrap:pretty}
+.rc8 #talk84 .tools13{position:relative;align-self:end;justify-self:center;text-align:center;width:min(100%,660px);margin-bottom:max(4dvh,15px,env(safe-area-inset-bottom))}
+.rc8 #talk84 #state13{display:inline-flex;align-items:center;border-radius:50px;font-size:clamp(17px,1.6vw,24px);font-weight:650;background:#fff;color:#443c71;padding:6px 18px;line-height:1.4;margin:0 0 14px;box-shadow:0 5px 15px #18144a14}
+.rc8 #talk84 #state13:empty{display:none}
+.rc8 #talk84 .action13{display:flex;gap:12px;justify-content:center}
+.rc8 #talk84 .action13 button,.rc8 #talk84 form button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:60px;background:#fff;border:0;border-radius:50px;padding:10px 24px;font-size:22px;color:#443b78;width:auto;margin:0;box-shadow:0 4px 20px #24234a16;white-space:nowrap}
+.rc8 #talk84 .action13 #listen84{width:min(330px,58%);background:#5143b5;font-size:clamp(22px,2vw,30px);color:#fff;border:2px solid #fff9;min-height:clamp(65px,8vh,82px)}
+.rc8 #talk84[data-phase=live] .action13 #listen84{background:#086953;box-shadow:0 0 0 6px #a0ffe832,0 5px 15px #17263d20}
+.rc8 #talk84[data-phase=live] #state13{background:#e5fff2;color:#0e584a}
+.sound13{height:1.1em;display:inline-flex;align-items:center;gap:.115em}
+.sound13 i{background:currentColor;width:.13em;height:.35em;border-radius:1em}
+.sound13 i:nth-child(even){height:.7em}.sound13 i:nth-child(3){height:1em}
+@media(prefers-reduced-motion:no-preference){
+ #talk84:is([data-phase=live],[data-phase=talking]) .sound13 i{animation:listen13 1s ease-in-out infinite alternate}
+ .sound13 i:nth-child(2){animation-delay:-.3s!important}.sound13 i:nth-child(3){animation-delay:-.5s!important}.sound13 i:nth-child(4){animation-delay:-.1s!important}.sound13 i:nth-child(5){animation-delay:-.7s!important}
+ @keyframes listen13{0%{transform:scaleY(.5)}50%{transform:scaleY(1.18)}100%{transform:scaleY(.65)}}
+}
+.rc8 #talk84 .tools13 form{width:100%;margin:0;display:flex;gap:6px;background:white;padding:6px;align-items:center;box-shadow:0 6px 30px #2c195533}
+.rc8 #talk84 form input{flex:1;width:0;min-width:0;font-size:20px}
+.rc8 #talk84 form button{box-shadow:none;font-size:19px;min-height:52px;padding:8px 18px;background:#5446b6;color:white}
+.rc8 #talk84 form #toVoice13{color:#493c98;background:#f0edff}
+@media (orientation:portrait), (max-aspect-ratio:1/1) {
+ .rc8 #view8 .elder{justify-content:start}
+ .rc8 #view8 .elder .body8{margin-top:clamp(74px,11dvh,130px);padding:0 4vw;flex-direction:column;text-align:center}
+ .rc8 #view8 .elder .body8 .copy8{text-align:center;max-width:100%}
+ .rc8 #view8 .elder .art8{position:absolute;inset:auto auto max(175px,23dvh) auto;height:min(34dvh,69vw,calc(100dvh - 484px));min-height:130px;max-height:42dvh;margin:0}
+ .rc8 #view8 .elder .buttons8{display:grid;width:min(90%,560px);grid-template-columns:1.1fr 1fr;gap:12px;bottom:max(3dvh,16px,env(safe-area-inset-bottom))}
+ .rc8 #view8 .elder .buttons8 #speak84{grid-column:1/-1;grid-row:1;max-width:none;min-height:clamp(62px,8dvh,84px);font-size:clamp(24px,5.6vw,34px)}
+ .rc8 #view8 .elder .buttons8 :is(#find11,.risk8){min-height:clamp(54px,7dvh,76px);width:100%;font-size:clamp(20px,4.6vw,28px)}
+ .rc8 #view8 .elder .body8 #voice11{margin:8px auto 0}
+ .rc8 #view8 .elder .sky i{left:82%;bottom:55%;width:12%}
+ .rc8[data-speech] #view8 .elder .art8{height:min(30dvh,64vw);bottom:23dvh;min-height:0;margin:0}
+ .rc8 #talk84[open]{padding:0 5vw;grid-template-rows:auto 1fr auto}
+ .rc8 #talk84 .navVoice13{gap:5px;padding-top:16px}
+ .rc8 #talk84 .navVoice13 button{font-size:16px;min-height:44px;padding:8px 13px}
+ .rc8 #talk84 .lines13{width:100%;align-self:start;max-height:34dvh;margin-top:3dvh;text-align:center;padding:0}
+ #stageLabel13{font-size:18px;margin-bottom:.35em}
+ .rc8 #talk84 #words84{font-size:clamp(24px,6vw,39px)}
+ .rc8 #talk84 #heard84{font-size:18px}
+ .rc8 #talk84 .tools13{margin-bottom:max(3.4dvh,18px,env(safe-area-inset-bottom))}
+ .rc8 #talk84 .tools13 form button{padding:8px 12px;font-size:17px}
+ .rc8 #talk84 form input{font-size:18px}
+ .rc8 #talk84 .action13 button{padding:10px 16px;font-size:18px;gap:7px}
+ .rc8 #talk84 .action13 #listen84{min-height:59px}
+}
+@media(orientation:portrait) and (max-height:720px){
+ .rc8 #view8 .elder .body8{margin-top:65px}
+ .rc8 #view8 .elder .body8 .copy8 :is(.day10,p,.meta8){font-size:16px;line-height:1.35}
+ .rc8 #view8 .elder #now10{font-size:clamp(45px,9dvh,66px)}
+ .rc8 #view8 .elder .art8{min-height:0;height:clamp(90px,calc(100dvh - 393px),36dvh);bottom:154px}
+ .rc8 #view8 .elder .buttons8{gap:8px;bottom:12px}
+ .rc8 #view8 .elder .buttons8 #speak84{min-height:56px}
+ .rc8 #view8 .elder .buttons8 :is(#find11,.risk8){min-height:48px;font-size:18px}
+ .rc8 #view8 .elder .copy8 h1{font-size:25px}
+ .rc8 #view8 .elder .copy8:has(#voice11:not(:empty)) #hello10+p{display:none}
+ .rc8[data-speech] #view8 .elder .art8{height:25dvh;bottom:23dvh}
+ .rc8 #talk84 .lines13{margin-top:2dvh;max-height:33dvh}
+ .rc8 #talk84 #stageLabel13{display:none}
+}
+@media(orientation:landscape) and (max-height:615px){
+ .rc8 #view8 .elder{min-height:100dvh}
+ .rc8 #view8 .elder .body8{margin:0;padding:0 6vw 3dvh;flex-direction:row;align-items:center}
+ .rc8 #view8 .elder .body8 .copy8{max-width:56%;text-align:left}
+ .rc8 #view8 .elder .art8,.rc8[data-speech] #view8 .elder .art8{position:relative;inset:auto;min-height:0;height:min(46dvh,34vw);margin:0}
+ .rc8 #view8 .elder .buttons8{width:92%;bottom:3dvh;gap:6px;grid-template-columns:.95fr 1.4fr .95fr}
+ .rc8 #view8 .elder .buttons8 :is(#find11,#speak84,.risk8){min-height:48px;font-size:clamp(16px,2.8vw,22px);padding:6px .78em}
+ .rc8 #view8 .elder .buttons8 #speak84{min-height:52px}
+ .rc8 #view8 .elder .body8 .copy8 #voice11{margin-top:4px;font-size:15px;padding-block:3px}
+ .rc8 .top{padding-block:9px}
+ .rc8 #talk84 .navVoice13{padding-top:8px}
+ .rc8 #talk84 .navVoice13 button{min-height:42px;padding:6px 14px}
+ .rc8 #talk84 .tools13{margin-bottom:10px;display:flex;width:100%;align-items:center;justify-content:center;gap:12px}
+ .rc8 #talk84 #state13{margin:0;font-size:16px}
+ .rc8 #talk84 .action13 button,.rc8 #talk84 .action13 #listen84{padding:6px 16px;min-height:48px;width:auto;font-size:17px}
+ .rc8 #talk84 .lines13{width:56%;max-height:52dvh;padding:0}
+ .rc8 #talk84 #words84{font-size:clamp(20px,3.8vw,30px)}
+ .rc8 #talk84 #stageLabel13{display:none}
+ .rc8 #talk84 #heard84{font-size:17px}
+ .rc8 #talk84 .tools13:has(form:not([hidden])){display:block}
+ .rc8 #talk84 .tools13 form{margin:auto;width:min(100%,620px)}
+ .rc8 #talk84 .tools13:has(form:not([hidden])) #state13{display:none}
+}
+@media(orientation:landscape) and (max-height:395px){
+ .rc8 #view8 .elder .body8 .copy8 #hello10+p{display:none}
+ .rc8 #view8 .elder #now10{font-size:14dvh}
+ .rc8 #view8 .elder .body8 .copy8 :is(.day10,p,.meta8){font-size:16px}
+ .rc8 #view8 .elder .body8 .copy8 h1{font-size:min(6.3dvh,25px)}
+}
+.rc8[data-speech=live] .elder .xa .xa-figure{--heart:47% 70%}
+.rc8 #view8 .elder .copy8:has(#voice11[data-live=yes]) h1+p{display:none}
+.rc8 #view8 .elder[data-mood=listen] .copy8 h1{font-size:clamp(30px,3.6vw,65px)}
+@media(orientation:portrait){
+ .rc8 #view8 .elder[data-mood=listen] .copy8 h1{font-size:clamp(23px,6.6vw,38px);max-width:16em}
+ .rc8 #view8 .elder .body8 .copy8 #voice11{margin-inline:auto}
+ .rc8 #talk84:has(form:not([hidden])) .tools13:has(#state13:not(:empty)) #state13{font-size:16px}
+}
+@media(max-height:485px){
+ .rc8 #view8 .elder[data-mood=listen] .copy8 h1{font-size:clamp(18px,5.6dvh,24px)}
+}
+@media(orientation:portrait) and (max-height:490px){
+ .rc8.onStage13:not(.sub13) #view8 .elder .body8{margin-top:4dvh}
+ .rc8 #view8 .elder .copy8 #hello10+p{display:none}
+ .rc8 #view8 .elder .body8 .copy8 #voice11{font-size:14px;line-height:1.2;margin-top:3px}
+ .rc8 #view8 .elder .art8{height:clamp(75px,calc(100dvh - 301px),142px);bottom:137px}
+ .rc8 #view8 .elder .buttons8{gap:6px}
+ .rc8 #view8 .elder .buttons8 #speak84{min-height:49px;font-size:21px}
+ .rc8 #view8 .elder .buttons8 :is(#find11,.risk8){min-height:44px}
+ .rc8 #view8 .elder .body8 .copy8 h1{font-size:21px}
+ .rc8 #view8 .elder #now10{font-size:38px}
+ .rc8 #talk84 .tools13{margin-bottom:9px}
+ .rc8 #talk84 .tools13 #state13{margin-bottom:6px;font-size:15px}
+ .rc8 #talk84 .tools13 .action13 #listen84,.rc8 #talk84 .tools13 .action13 button{min-height:47px;font-size:18px}
+ .rc8 #talk84 .lines13{max-height:32dvh}
+ .rc8 #talk84 #words84{font-size:20px}
+ .rc8 #talk84 #heard84{font-size:16px}
+ .rc8[data-speech] #view8 .elder .art8{height:20dvh;bottom:27dvh}
+}

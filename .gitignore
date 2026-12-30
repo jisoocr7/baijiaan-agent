@@ -32,3 +32,12 @@ tmp/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local family sessions and device provisioning
+.rc18/
+*.dpapi
+**/pair.h
+**/credentials.h
+hardware/rc18/speaker18/model.h
+hardware/rc18/ESP-SR-LICENSE.txt
+hardware/rc18/espressif*.zip

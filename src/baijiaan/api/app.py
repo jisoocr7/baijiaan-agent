@@ -7,6 +7,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import openjiuwen
@@ -32,6 +33,7 @@ from baijiaan.api.access import (
     permitted_origin,
 )
 from baijiaan.api.competition import Competition
+from baijiaan.api.remote_family import family_router
 from baijiaan.api.frontend import mount_frontend
 from baijiaan.api.member_api import Members, signature
 from baijiaan.api.member_data import ensure
@@ -129,6 +131,8 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
         try:
             yield
         finally:
+            if close_stage:
+                await close_stage()
             competition.close()
             await hub.close()
             await demo.close()
@@ -363,13 +367,22 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
             raise HTTPException(409, "Finish or reset the current demo first")
         if not demo.memory.get_consent(uid).basic_guard:
             raise HTTPException(409, "Basic guard paused")
-        _enforce_rate(request, uses_llm=True)
+        # Only a local ASGI adapter can attach a fresh evidence callback. No
+        # request body, header or URL parameter can opt into a hardware check.
+        room = request.scope.get("baijiaan.room_check")
+        _enforce_rate(request, uses_llm=room is None)
         demo._starting.add(uid)
         try:
             demo._ensure_user(uid)
-            event = StandardEvent(user_id=uid, source="interactive_demo", type="morning_check")
             demo.metrics["total_events"] += 1
-            result = await demo.morning(event, demo=True, interactive=True, accelerated=accelerated)
+            if room is not None:
+                event = StandardEvent(user_id=uid, source="c3.local", type="room_check")
+                result = await demo.room_check(event, room, accelerated)
+                if result is None:
+                    raise HTTPException(409, "Sensor evidence changed")
+            else:
+                event = StandardEvent(user_id=uid, source="interactive_demo", type="morning_check")
+                result = await demo.morning(event, demo=True, interactive=True, accelerated=accelerated)
             if not result.active_alert or not result.active_alert.interactive:
                 raise HTTPException(409, "Alert changed")
             result.interaction = demo.interaction(uid)
@@ -593,7 +606,15 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
         finally:
             ws_manager.disconnect(user_id, ws)
 
+    family_dir = Path(".rc18")
+    if (family_dir / "sessions.json").is_file():
+        app.include_router(family_router(family_dir.resolve()))
     mount_frontend(app)
+    close_stage = None
+    from baijiaan.api.frontend import _release
+    if _release() == Path(__file__).resolve().parents[3] / "frontend" / "stage":
+        from baijiaan.stage.web import mount_stage
+        close_stage = mount_stage(app)
     return app
 
 

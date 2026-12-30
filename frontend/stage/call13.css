@@ -1,0 +1,66 @@
+.rc8 #view8 [data-phone13],.rc8 #people83 [data-phone13]{display:inline-flex;justify-content:center;align-items:center;gap:5px;background:#efedff;color:#483da2;border:0;min-height:44px;border-radius:26px;padding:8px 13px;white-space:nowrap;font-size:16px}
+.rc8 #people83 .person83{gap:8px}
+.rc8 #people83 .person83 button{border-radius:24px;min-height:44px;font-size:15px;padding:8px 12px;white-space:nowrap}
+.rc8 #people83 .person83>div>div{font-size:13px}
+.rc8 #people83 .person83>div{min-width:0}
+.rc8 #people83 .person83 .avatar83{flex:none}
+.rc8 #call13[open]{width:min(92vw,390px);text-align:center;padding:28px 22px;background:linear-gradient(160deg,#ecebff,white 64%)}
+.rc8 #call13 .badge13{font-size:14px;color:#605b83}
+.rc8 #call13 #callSOS13{background:#fff1ed;color:#a82340;border:1px solid #ffd8ce;min-width:110px;min-height:46px;font-size:18px;padding:7px 23px;border-radius:30px;margin:18px auto 0}
+.rc8 #call13 #callSOS13:disabled{opacity:1}
+.rc8 #call13 .badge13.alert13{color:#a82340;font-size:18px;font-weight:700;line-height:1.45}
+@media(max-height:450px){.rc8 #call13 #callSOS13{margin-top:9px}}
+.rc8 #call13 .contact13{width:78px;height:78px;margin:30px auto 16px;background:linear-gradient(140deg,#9584e9,#4b3aac);border-radius:50%;display:grid;place-items:center;color:#fff;font-size:32px;font-weight:650;box-shadow:0 0 0 8px #e6e3ff}
+.rc8 #call13 h2{margin:0}
+.rc8 #call13 p{margin:8px 0 28px;font-variant-numeric:tabular-nums}
+.rc8 #call13 .options13{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.rc8 #call13 .options13 button{flex:1;min-height:52px;border:0;border-radius:28px;padding:9px 16px;background:#efedff;color:#483da2;white-space:nowrap;font-size:18px;margin:0}
+.rc8 #call13 .options13 [data-op=open],.rc8 #call13 .options13 [data-op=demo],.rc8 #call13 .options13 [data-op=play]{flex-basis:100%;order:-1}
+.rc8 #call13 .options13 [data-op=answer]{background:#14715d;color:white}
+.rc8 #call13 .options13 [data-op=retry]{background:#564ab9;color:white}
+.rc8 #call13:not([data-phase=over]) [data-op=end],.rc8 #call13 .options13 [data-op=decline]{background:#b52749;color:white}
+.rc8 #call13[data-phase=over] .options13 [data-op=demo]{order:1;background:none;font-size:15px;min-height:44px}
+@media(max-width:490px){
+ .rc8 #people83[open]{padding:12px 15px 17px}
+ .rc8 #people83 .person83 button{font-size:14px;padding-inline:10px}
+ .rc8 #people83 .person83{gap:6px}
+ .rc8 #people83 .person83 small{display:block}
+ .rc8 #view8 .room82 .bar82 [data-phone13]{padding:6px 9px;font-size:15px}
+}
+@media(max-width:370px){
+ .rc8 #people83 .person83 .avatar83{display:none}
+ .rc8 #people83 .person83 button{padding-inline:9px}
+ .rc8 #view8 .room82 .bar82 .who83 .avatar83{display:none}
+}
+@media(max-height:450px){.rc8 #call13[open]{padding:15px}.rc8 #call13 .contact13{display:none}.rc8 #call13 h2{margin-top:12px}.rc8 #call13 p{margin-bottom:12px}}
+.rc8 #view8.chatting82 .room82 .bar82{padding-block:12px;gap:9px}
+.rc8 #view8.chatting82 .room82 .bar82 .who83{font-size:17px;margin-right:auto}
+.rc8 #view8.chatting82 #chat82{border-radius:32px;background:#f1f1fc;border:1px solid #e4e4f4;gap:6px;padding:5px}
+.rc8 #view8.chatting82 #chat82:focus-within{box-shadow:0 0 0 2px #8777d5}
+.rc8 #view8.chatting82 #chat82 input{height:44px;background:none;border:0;outline:0;min-width:0;font-size:17px;padding-left:12px}
+.rc8 #view8.chatting82 #chat82 button{min-height:44px;border-radius:28px;font-size:16px}
+.rc8 #view8.chatting82 .room82 .quick82 button{flex:auto;border-radius:24px;min-height:44px}
+.rc8 #view8.chatting82 .room82 .feed82:empty{display:grid;place-items:center;min-height:88px;height:13vh}
+.rc8 #view8.chatting82 .room82 .feed82:empty:before{content:'可以留言，也可以直接打电话';padding:0}
+.rc8 #view8.chatting82 .buttons8 button{border-radius:28px}
+@media(max-width:760px){
+ .rc8 #view8.chatting82:has(.side82 .child:not([data-tone=danger])) .room82{order:-1}
+ .rc8 #view8.chatting82 .room82 .feed82:not(:empty){height:clamp(140px,27dvh,260px)}
+ .rc8 #view8.chatting82 .room82{padding:0 13px 13px}
+ .rc8 #view8.chatting82 .room82 .bar82 button{white-space:nowrap}
+ .rc8 #view8.chatting82 .room82 .bar82 .who83{font-size:15px}
+ .rc8 #view8.chatting82 .room82 .bar82 button[data-room]{padding:0}
+}
+@media(max-width:370px){
+ .rc8 #view8.chatting82 .room82 .bar82 .who83{font-size:14px}
+ .rc8 #view8.chatting82 .room82 .bar82{gap:5px}
+}
+
+@media(max-height:450px) and (orientation:landscape){
+ .rc8 #people83[open]{padding:4px 20px 8px}
+ .rc8 #people83 .bar82{padding-block:0}
+ .rc8 #people83 .person83{padding-block:5px}
+ .rc8 #people83 .bar82 button{min-height:44px}
+ .rc8 #people83 .person83 small{display:inline}
+ .rc8 #people83 .bar82{position:sticky;top:-4px;background:#f7f6ff;z-index:1}
+}

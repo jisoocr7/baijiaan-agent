@@ -319,6 +319,40 @@ class MorningGuard:
             if self._alerts.get(uid) is a:
                 await self._apply(uid, d, a, traces)
 
+    async def room_check(self, event, evidence, accelerated):
+        """Real local room observations, isolated notification channels and no simulated power data."""
+        uid = event.user_id
+        async with self._locks[uid]:
+            previous = self._alerts.get(uid)
+            if previous and not previous.resolved:
+                return None
+
+            def verified():
+                devices = self._devices[uid]
+                for name in ("front_door_01", "bedroom_radar_01"):
+                    dev = devices[name]
+                    if not (dev.is_real_hardware and dev.self_check_ok and dev.online and dev.liveness == "fresh"):
+                        return None
+                if not self.memory.get_consent(uid).basic_guard:
+                    return None
+                return evidence()
+
+            reason = verified()
+            if not reason:
+                return None
+            traces = [self._add_trace(uid, "门磁和雷达", reason, route="rule_fast_path",
+                                      model="rule-engine(0 token)")]
+            decision = await self._transition(uid, Observation(summary=reason), traces)
+            if (self._alerts.get(uid) is not previous or decision.status != WAIT[1]
+                    or not verified()):
+                return None
+            voice = "王奶奶，您现在还好吗？"
+            alert = ActiveAlert(user_id=uid, title=MESSAGES[WAIT[1]], voice_prompt=voice,
+                                simulated=True, interactive=True, accelerated=accelerated)
+            await self._apply(uid, decision, alert, traces, voice=voice)
+            return EventResponse(event_id=event.event_id, route="openjiuwen_agent", summary=reason,
+                                 active_alert=alert, traces=traces, voice_tts_text=voice)
+
     async def morning(self, event, demo=False, *, interactive=False, accelerated=False):
         uid = event.user_id
         traces = []

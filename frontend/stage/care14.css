@@ -1,0 +1,28 @@
+
+.rc8 #prefsSheet .consent14{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:650;min-height:50px;cursor:pointer}
+.rc8 #prefsSheet .consent14 input{width:24px;height:24px;flex-shrink:0;margin:0;accent-color:#5042b9}
+.rc8 #prefsSheet .consent14+p{margin-top:0}
+.rc8 #prefsSheet #saved14{display:block;font-size:15px;color:#126450;min-height:24px}
+.rc8 #talk84 #confirm14:not([hidden]){display:flex;justify-content:center;gap:10px;margin:0 0 12px}
+.rc8 #talk84 #confirm14 button{background:#fff;color:#443b78;font-size:20px;font-weight:650;min-height:50px;padding:.4em 1em;border-radius:28px;min-width:0;width:auto;white-space:nowrap;border:none;margin:0}
+.rc8 #talk84 #confirm14 #allow14{background:#166755;color:white}
+.rc8 #talk84:has(#confirm14:not([hidden])) .lines13{max-height:29dvh}
+@media(max-width:500px) and (max-height:660px){
+ .rc8 #talk84:has(#confirm14:not([hidden])) .lines13{margin-top:1.5dvh;max-height:30dvh}
+ .rc8 #talk84:has(#confirm14:not([hidden])) #words84{font-size:22px}
+ .rc8 #talk84 #confirm14 button{font-size:18px;min-height:44px}
+}
+
+.rc8 dialog#prefsSheet[open]{scroll-padding-top:86px;padding-top:0}
+.rc8 #prefsSheet .prefsHead14{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f7f6ff;padding:15px 22px 12px;margin:0 -24px 15px;box-shadow:0 1px 0 #e7e5f0}
+.rc8 #prefsSheet .prefsHead14 h2{margin:0;font-size:21px;white-space:nowrap}
+.rc8 #prefsSheet .prefsHead14 #return11{margin:0;background:#fff}
+.rc8 #prefsSheet .consent14{scroll-margin-block:24px}
+.rc8 #prefsSheet input:focus-visible{outline:3px solid #7469d4;outline-offset:3px}
+@media(max-height:480px) and (orientation:landscape){
+ .rc8 #talk84:has(#confirm14:not([hidden])) .tools13{display:grid;grid-template-columns:auto auto;width:100%;gap:6px}
+ .rc8 #talk84 .tools13:has(#confirm14:not([hidden])) #confirm14{margin:0;gap:6px}
+ .rc8 #talk84 .tools13:has(#confirm14:not([hidden])) #state13{display:none}
+ .rc8 #talk84 .tools13 #confirm14 button{font-size:16px;min-height:44px;padding:5px 12px}
+ .rc8 #talk84:has(#confirm14:not([hidden])) .lines13{max-height:45dvh}
+}

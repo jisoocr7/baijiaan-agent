@@ -1,0 +1,89 @@
+/* Shared inbox and call controls */
+.rc8 #view8 .cols84 .messages13{min-width:0;padding:0;overflow:hidden}
+.rc8 .messages13 summary{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:16px 20px;line-height:1.25;color:#2d3159}
+.rc8 .messages13 summary svg{color:#584dbb}
+.rc8 .messages13 summary::-webkit-details-marker{display:none}
+.rc8 .messages13 summary time{margin-left:auto;color:#646886;font-weight:500;font-size:14px}
+.rc8 .messages13 summary i{height:9px;width:9px;border-right:2px solid #715bad;border-bottom:2px solid #715bad;transform:rotate(45deg);margin:0 3px 4px 5px}
+.rc8 .messages13 summary strong:last-of-type+i{margin-left:auto}
+.rc8 .messages13[open] summary i{transform:rotate(-135deg);margin-bottom:-3px}
+.rc8 .messages13 summary b{font-size:13px;font-weight:600;padding:4px 9px;border-radius:99px;color:#fff;background:#5646b1}
+.rc8 .messages13 summary span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;color:#656d89;font-weight:500;line-height:1.45}
+.rc8 .messages13[open] summary span{display:none}
+.rc8 #view8 .cols84 .messages13[open] #family84{padding:0 16px 8px}
+.rc8 .messages13.unread13 summary span{color:#33298b;font-weight:650}
+.rc8 .messages13.unread13{order:-1}
+.rc8 .messages13 summary:focus-visible{outline-offset:-4px}
+.rc8 #view8 .child .otherFamily13{margin-top:5px}
+.rc8 .otherFamily13 summary{display:inline-flex;gap:8px;align-items:center;cursor:pointer;padding:10px 14px;border-radius:18px;font-size:15px;min-height:44px;background:#ffffffda;color:#5548a0;font-weight:650}
+.rc8 .otherFamily13 summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-bottom:4px}
+.rc8 .otherFamily13[open] summary:after{transform:rotate(225deg);margin-bottom:-3px}
+.rc8 .otherFamily13>div{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.rc8 [data-unread13]{position:relative;overflow:visible}
+.rc8 [data-unread13]:after{position:absolute;top:-6px;right:-4px;display:grid;place-items:center;min-width:24px;height:24px;border:2px solid white;border-radius:40px;background:#c02850;color:white;font:700 14px/1 "Segoe UI",sans-serif;content:attr(data-unread13);padding:0 4px}
+.rc8 #family84 #letters84{margin-top:0;border-radius:19px;background:#f5f6fc;height:clamp(134px,27dvh,245px);padding:13px}
+.rc8 #family84 #letters84:has(.empty84){height:clamp(70px,12dvh,108px);background:linear-gradient(120deg,#f2f3ff,#faf7ff)}
+.rc8 #family84 .letter84>div{max-width:93%;font-size:17px;line-height:1.6}
+.rc8 #family84.senior84 .letter84>div{font-size:20px}
+.rc8 #family84 .letter84 button{min-height:38px;margin-left:4px}
+.rc8 #family84 .letter84:not(.mine84) button{color:#5444b3}
+.rc8 #family84 .suggest84{display:flex;gap:6px}
+.rc8 #family84 .suggest84 button{min-height:43px;font-weight:600;padding:6px 11px;border-radius:22px}
+.rc8 #family84.senior84 .suggest84 button{font-size:17px}
+.rc8 #family84 #form84{display:flex;flex-wrap:nowrap;gap:6px;background:#f1f1fc;border:1px solid #e4e4f4;border-radius:32px;padding:5px;margin-top:10px;align-items:center}
+.rc8 #family84 #form84:focus-within{box-shadow:0 0 0 2px #8777d5}
+.rc8 #family84 #form84 input{min-width:0;flex:1;width:0;border:0;padding:4px 2px;background:transparent;height:44px;font-size:17px;outline:0}
+.rc8 #family84 #form84 button{border-radius:26px;min-height:46px;font-size:16px;padding:6px 14px;white-space:nowrap}
+.rc8 #family84 #form84 #mic84{width:auto;gap:5px;background:white;color:#5341aa;border:0}
+.rc8 .foot13{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.rc8 .foot13 #clear84{background:none;border:0;padding:4px;color:#666782;font-size:14px;font-weight:500;min-height:44px}
+.rc8 .foot13 #clear84[hidden]{display:none}
+.rc8 #voice84{background:white;border-radius:26px}
+.rc8 #voice84 h2{margin-top:10px;font-size:24px}
+.rc8 #voice84>div button{flex:1 1 auto;min-height:50px;border-radius:30px}
+.rc8 #voice84 #discard84{box-shadow:none;background:none;color:#514494;padding:6px;font-size:16px;min-height:44px}
+.rc8 #inbox84[open]{padding:16px 20px 20px;border-radius:27px}
+.rc8 #inbox84 .senior84{margin:0;padding:0}
+.rc8 #inbox84 #auto84{font-size:16px;color:#5443a1;background:#f0eefa;border-radius:24px;min-height:40px;padding:6px 12px}
+.rc8 #inbox84 #auto84[aria-pressed=true]{color:#12644a;background:#e0f8ed}
+.rc8 #inbox84 .head84{margin-bottom:12px}
+.rc8 #inbox84 .head84 h2{font-size:23px}
+@media(max-width:600px){
+ .rc8 #inbox84[open]{padding:12px}
+ .rc8 #inbox84 .head84 h2{font-size:20px}
+ .rc8 #inbox84 #auto84{font-size:15px;padding-inline:9px}
+ .rc8 #family84 #form84 button{padding:6px 11px}
+ .rc8 .messages13 summary{padding-inline:15px;gap:7px}
+}
+@media(max-width:370px){
+ .rc8 #family84 .suggest84 button{padding-inline:8px;font-size:13px}
+ .rc8 #family84.senior84 .suggest84 button{font-size:16px}
+ .rc8 #family84 #form84 #mic84{font-size:0;width:46px;gap:0}
+ .rc8 #view8 .cols84 .messages13[open] #family84{padding-inline:10px}
+ .rc8 .messages13 summary strong{font-size:16px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .rc8 #inbox84[open]{padding-block:8px;max-height:96dvh}
+ .rc8 #inbox84 .head84{position:absolute;left:105px;right:20px;top:10px}
+ .rc8 #inbox84 #family84 #letters84{height:clamp(88px,31dvh,141px);margin:5px 0 6px}
+ .rc8 #inbox84 #family84 #form84{margin-top:6px}
+ .rc8 #inbox84 #family84 #note84{margin-top:2px}
+}
+@media(max-height:345px){.rc8 #inbox84 #family84 .suggest84{display:none}}
+.rc8 #view8 .child.valley[data-tone=danger] .copy8 p{color:var(--time-ink)}
+.rc8 #view8 .child.valley .buttons8:has(+.otherFamily13){padding-bottom:6px;background:#fff}
+.rc8 #view8 .child.valley .otherFamily13{position:relative;z-index:1;margin:0;padding:0 5% 8px;background:white;border:0}
+.rc8 #view8 .child.valley .otherFamily13 summary{display:flex;width:fit-content;margin:auto;color:#565176;font-size:15px;padding:4px 12px}
+.rc8 #view8 .child.valley .otherFamily13>div{justify-content:center;margin:4px 0 8px}
+.rc8 #view8 .child.valley .otherFamily13>div button{flex:1 1 auto;white-space:nowrap;min-height:44px;font-size:15px;padding:6px 12px;border-radius:30px}
+.rc8 #view8 .child.valley #focus84[data-unread13]:after{min-width:13px;height:13px;top:0;right:4px;padding:0;content:""}
+.rc8 #view8 .left84 li span{position:relative;padding-left:18px}
+.rc8 #view8 .left84 li span:before{position:absolute;left:0;top:.55em;margin:0}
+.rc8 #view8 .left84 li:not(:last-child):before{left:calc(5ch + 17px);top:calc(.55em + 10px);bottom:calc(-.55em - 10px)}
+.rc8 #view8 .messages13[open]{order:-1}
+.rc8 #view8 .child #wait83:not([hidden]){display:block;margin:0;padding:14px 5%;background:#fff7e6;color:#673f04}
+.rc8 #inbox84 .foot13:has(#note84:empty){display:none}
+@media(max-width:355px) {
+ .rc8 #view8 .child.valley .copy8 h1{font-size:21px;max-width:70%}
+ .rc8 #view8 .child.valley .actions84 button{font-size:15px}
+}

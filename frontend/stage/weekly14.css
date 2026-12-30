@@ -1,0 +1,35 @@
+.rc8 #week14 {
+  margin-top:10px; border-top:1px solid #e7e8f3;
+  color:#2f3454; min-width:0;
+}
+#week14 summary {
+  display:flex; align-items:center; gap:9px; list-style:none; padding:12px 0 8px; margin-bottom:-8px;
+  line-height:1.4; font-size:17px; cursor:pointer;
+}
+#week14 summary::-webkit-details-marker { display:none }
+#week14 summary svg { color:#584dbb; flex-shrink:0 }
+#week14 summary span { margin-left:auto; color:#5e6884; font-size:14px; font-weight:500; font-variant-numeric:tabular-nums }
+#week14 summary:after {
+  content:''; width:8px; height:8px; border-right:2px solid #715bad; border-bottom:2px solid #715bad;
+  transform:rotate(45deg); margin:0 3px 4px 2px;
+}
+#week14[open] summary:after { transform:rotate(-135deg); margin-bottom:-4px }
+#week14 summary:focus-visible { outline-offset:3px }
+#week14 .report14 { padding:10px 0 0; color:#535d7d; font-size:15px; line-height:1.6 }
+#week14 p { margin:0 0 10px; color:inherit; font:inherit }
+#week14 dl {
+  display:grid; grid-template-columns:repeat(3,1fr); padding:12px 0;
+  margin:0 0 14px; background:#f6f6fe; border-radius:12px; text-align:center;
+}
+#week14 dt { font-size:14px }
+#week14 dd { margin:2px 0 0; font-size:22px; line-height:1.3; font-weight:700; color:#343865 }
+#week14 dd small { font-weight:400; font-size:14px }
+#week14 button { min-height:44px; font-size:16px; padding:8px 12px }
+#week14 .phone14 { width:100%; color:#473ba0; background:#efedff; border:0; border-radius:14px }
+#week14 .erase14 { display:block; margin:4px auto -10px; background:transparent; border:0; color:#626d84; font-size:14px; font-weight:500 }
+#week14 .confirm14 { margin-top:12px; text-align:center }
+#week14 .confirm14 button:last-child { color:#9a2740; margin-left:8px }
+@media (max-width:420px) {
+  #week14 summary { gap:6px; font-size:16px }
+
+}

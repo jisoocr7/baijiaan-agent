@@ -1,0 +1,211 @@
+body.experience{margin:0;background:linear-gradient(150deg,#f3f3ff,transparent 57%),#f8f9fd;color:#242d4c;font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif;min-height:100vh;--purple:#5746bd;--muted:#596884}
+.experience *{box-sizing:border-box}
+.experience button,.experience a{font:inherit;cursor:pointer;color:inherit;text-decoration:none;min-height:0;border:0;border-radius:10px;background:none;padding:7px 10px;line-height:1.5;box-shadow:none;transition:background .18s,color .18s}
+.experience button:hover,.experience a:hover{color:var(--purple);background:#ebe9fc;transform:none}
+.experience button:disabled{opacity:.42;cursor:default}
+.experience :focus-visible{outline:3px solid #927cf2;outline-offset:3px}
+.experience [hidden]{display:none!important}
+.j-shell{max-width:1220px;margin:auto;padding:0 36px 16px}
+.j-nav,.j-utilities,.j-brand,.j-heading,.j-control,.j-note,.j-buttons,.j-card-head,.j-device{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.j-nav{height:76px;border-bottom:1px solid #dedfee}
+.j-brand{font-size:21px;font-weight:800}
+.j-brand span{font-size:15px;color:var(--muted);font-weight:500;border-left:1px solid #c4c8de;padding-left:16px;margin-left:6px}
+.j-utilities{font-size:14px;color:var(--muted)}
+.j-utilities a{background:white;border:1px solid #dadff0;color:#433989}
+.j-heading{margin:clamp(18px,3.5vh,42px) 0 24px}
+.j-heading h1{font-size:clamp(30px,3vw,42px);margin:0;letter-spacing:.01em;color:#212944;line-height:1.35}
+.j-heading p{margin:6px 0 0;color:var(--muted);font-size:17px}
+.experience #play,.experience #advance,.experience .blue{background:var(--purple);color:white;font-weight:650;padding:13px 22px;border-radius:14px;box-shadow:0 5px 14px #5446ab24}
+.experience #play:hover,.experience #advance:hover,.experience .blue:hover{background:#4738a1}
+.j-stage{display:grid;grid-template-columns:54% 46%;min-height:clamp(430px,52vh,526px);background:#fff;border-radius:28px;box-shadow:0 12px 42px #313c7310;border:1px solid #e0e3f1;overflow:hidden}
+.j-window{position:relative;display:flex;flex-direction:column;padding:22px;gap:16px;isolation:isolate;min-width:0}
+.experience .view-tabs{display:flex;align-self:center;background:#ffffffbd;border:1px solid white;gap:4px;padding:4px;border-radius:15px}
+.experience .view-tabs button{font-size:16px;padding:8px 24px;font-weight:600;color:#50597a;min-width:0}
+.experience .view-tabs button[aria-pressed=true]{background:#363761;color:white}
+#actor{flex:1;display:grid;place-items:center}
+.j-elder{display:grid;justify-items:center;gap:12px}
+.j-bubble,.j-device{padding:13px 22px;border-radius:20px;background:#fff;box-shadow:0 6px 18px #3a467515;font-size:19px;font-weight:650;position:relative;max-width:390px;text-align:center;text-wrap:balance}
+.j-bubble:after{content:"";position:absolute;bottom:-9px;left:calc(50% - 10px);border:10px solid transparent;border-bottom:0;border-top-color:white}
+.j-device{font-size:14px;font-weight:500;gap:18px;padding:9px 18px}
+.j-device b{color:#6451ac}
+.experience #actor .xa[data-xa]{--size:clamp(146px,22vh,202px);margin:0;padding:0;background:transparent}
+#actor .xa-label{display:none}
+.j-narrative{display:flex;flex-direction:column;justify-content:center;padding:28px clamp(28px,4vw,66px);gap:20px}
+.experience #scene{display:block;text-align:left;margin:0;padding:0;max-width:none}
+.j-time{font-size:18px;color:var(--purple);display:flex;gap:12px;align-items:center;font-weight:700;font-variant-numeric:tabular-nums}
+.j-time span{font-size:14px;background:#efedff;padding:4px 12px;border-radius:20px}
+.experience #scene h2{font-size:clamp(25px,2.2vw,34px);line-height:1.4;margin:16px 0 12px;color:#232c4c;text-wrap:balance}
+.experience #scene p,.experience #logic p{color:#52617c;font-size:17px;line-height:1.85;margin:0 0 22px}
+.experience #move #advance{margin:0;background:#eeebff;color:#5141ac;box-shadow:none;font-size:16px;padding:11px 20px}
+.experience #move #advance:hover{background:#e1ddfc}
+.experience #why{border-top:1px solid #e7e8f1;border-radius:0;color:#515e80;display:flex;justify-content:space-between;padding:15px 0 0;font-size:15px}
+.experience #why:hover{color:var(--purple);background:none}
+.j-recap{color:#307864;font-size:14px;margin-bottom:12px}
+.j-recap strong{display:block;font-size:16px;color:#3d3d72}
+.j-card{width:min(100%,420px);background:white;border-radius:22px;box-shadow:0 10px 28px #3947701c;overflow:hidden;padding:0 20px 18px}
+.j-card-head{background:#f0ecff;color:#5945b7;font-weight:bold;margin:0 -20px 16px;padding:14px 20px}
+.j-card-head time,.j-row time{font-size:14px;color:#65718a;font-weight:500}
+.j-card h3{font-size:20px;line-height:1.45;margin:12px 0}
+.j-card p{color:#51607d;margin:6px 0}
+.j-row{display:flex;gap:16px;font-size:15px;line-height:1.8}
+.j-buttons{width:100%;justify-content:center;flex-wrap:wrap}
+.j-card .j-buttons{margin-top:14px}
+.experience .j-buttons button{flex:1;white-space:nowrap;background:white;border:1px solid #cdcde5;font-size:16px;color:#4a438d;padding:10px 12px;font-weight:650}
+.experience .j-buttons .blue{background:#3d4dd1;color:white}
+.experience .j-buttons .ok{background:#177760;color:white;border-color:transparent}
+.experience .j-buttons .red{background:#b63e37;color:white;border-color:transparent}
+.j-buttons button:hover{filter:brightness(.94)}
+.j-progress{margin-top:18px;padding:12px 18px 18px;border-radius:22px;border:1px solid #e3e5f2;background:#fff}
+.j-control{justify-content:center;color:#475276;font-size:15px;gap:18px}
+#position{color:var(--purple);font-weight:700;font-variant-numeric:tabular-nums}
+.experience #moments{margin:8px 0 0;display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.experience #moments button{display:grid;justify-items:center;gap:4px;font-size:14px;color:#64708b;position:relative;padding:8px 0;border:0}
+.experience #moments button:before{content:"";width:10px;height:10px;background:#d5daeb;border-radius:50%;box-shadow:0 0 0 4px white;z-index:1}
+.experience #moments button:after{content:"";position:absolute;width:calc(100% + 6px);height:2px;background:#e5e7f3;top:12px;left:50%}
+.experience #moments button:last-child:after{display:none}
+.experience #moments .past:before,.experience #moments .past:after,.experience #moments [aria-current=step]:before{background:#8877da}
+.experience #moments strong{font-size:15px;color:#384565}
+.experience #moments [aria-current=step]{background:#f1efff}
+.experience #moments [aria-current=step] strong,.experience #moments [aria-current=step] time{color:#5140b5}
+.experience #moments [aria-current=step]:before{background:#5845be;box-shadow:0 0 0 4px #d9d3ff}
+.j-note{font-size:14px;color:#64708b;margin-top:8px}
+.experience #logic{padding:28px;border:0;border-radius:22px;width:min(92vw,490px);color:#283658}
+#logic::backdrop{background:#21234466}
+#logic form{float:right;font-size:23px}
+#logic h2{font-size:23px;margin:12px 0}
+#logic summary{cursor:pointer;color:#5448a9;margin-bottom:14px}
+#logic a{color:var(--purple);padding:0}
+@media(prefers-reduced-motion:no-preference){#actor>*,#scene>h2{animation:enter-story .28s ease-out}@keyframes enter-story{from{opacity:.3;transform:translateY(5px)}}}
+@media(max-width:850px){
+ .j-shell{padding:0 16px 14px}.j-stage{grid-template-columns:1fr}.j-heading{flex-wrap:wrap;gap:14px}
+ .j-nav{height:64px}.j-brand{font-size:18px;gap:6px}.j-brand svg{width:30px}.j-brand span{display:none}
+ .j-utilities{gap:3px;font-size:13px}.j-utilities button,.j-utilities a{padding:8px 5px}
+ .j-window{padding:14px;gap:14px;min-height:350px}.j-narrative{padding:20px;gap:14px}
+ .j-heading p,.experience #scene p{font-size:16px;line-height:1.65;margin-bottom:0}
+ .experience #scene h2{margin:8px 0}.experience #move #advance{margin-top:14px}
+ .experience #actor .xa[data-xa]{--size:134px}
+ .j-bubble{font-size:17px;padding:10px 16px}.j-card{padding:0 14px 14px}
+ .j-card h3{font-size:17px}.j-row{font-size:14px;gap:10px}.j-card-head{margin-bottom:10px}
+ .experience .view-tabs button{padding:7px 18px}.experience .j-buttons button{font-size:15px;padding:10px}
+ .experience #moments{grid-template-columns:repeat(4,1fr)}.experience #moments button:nth-child(4):after{display:none}
+ .j-progress{padding:10px}.experience #moments strong{font-size:13px}
+}
+@media(max-width:540px){.experience #play{width:100%;font-size:16px;padding:11px}.j-heading{margin:15px 0}.j-heading h1{font-size:27px}.j-note{font-size:12px}.j-stage{border-radius:20px}.j-utilities{gap:0}.j-control{gap:7px}.j-brand{white-space:nowrap}}
+
+.experience #scene{min-height:0}
+#actor .j-card:has(.j-row) h3{font-size:17px;color:#a44c10;background:#fff3e5;border-radius:10px;padding:8px 10px}
+@media(min-width:851px) and (max-height:820px){
+ .j-nav{height:56px}.j-heading{margin:14px 0}.j-heading h1{font-size:32px}.j-heading p{margin:1px 0 0;font-size:16px}
+ .j-window{padding:12px 18px;gap:10px}.j-stage{min-height:398px}
+ .j-progress{margin-top:12px;padding:5px 16px 10px}.experience #moments{margin-top:0}
+ .j-narrative{padding:18px 36px}.j-note{margin-top:2px}
+ .j-card-head{padding-block:9px;margin-bottom:8px}.j-card h3{margin:8px 0}.j-card .j-buttons{margin-top:8px}
+ .j-row{line-height:1.6}.j-card{padding-bottom:12px}
+}
+@media(max-width:540px){
+ .j-heading p{font-size:15px;text-wrap:balance}.j-card-head{font-size:15px}
+ .j-window{padding:12px;gap:10px}.j-call{padding:16px 10px}
+ .j-stage{min-height:0}.j-card{padding-inline:12px}.j-card-head{margin-inline:-12px;padding:12px}
+ .j-utilities{white-space:nowrap}
+}
+
+.experience #story-reset{white-space:nowrap}
+.experience .view-tabs button[aria-pressed=true]:hover{background:#363761;color:white}
+.experience .j-utilities button[aria-pressed=true]{color:#5141ac}
+@media(max-width:360px){.j-utilities button,.j-utilities a{font-size:12px;padding-inline:3px}.j-brand{font-size:16px}.j-brand svg{width:26px}}
+
+.experience .view-tabs button{transition:none}
+.j-finale{display:grid;justify-items:center;gap:10px;width:100%}
+.experience #actor .j-finale .xa[data-xa]{--size:132px}
+.j-finale .j-card-head{background:#e2f5eb;color:#14664f}
+.j-finale h3{color:#14664f}
+
+/* 初赛第 5 页户型与第 6 页四格故事，保留原图比例。 */
+body.experience{background:#f7f8fc}
+.j-stage{grid-template-columns:56% 44%;align-items:center;min-height:0;border-radius:20px}
+.experience .j-window{padding:0;background:#fff;width:100%;min-height:0;display:grid;place-items:center;overflow:hidden}
+#picture{width:100%;aspect-ratio:4/3;background:url("assets/story10.png") no-repeat;background-size:202% 202%;border-radius:0 14px 14px 0}
+#picture.home{position:relative;aspect-ratio:3/2;background:white url("assets/story8.png") center/contain no-repeat;container-type:inline-size}
+#picture.greet{background-position:0 0}
+#picture.phone{background-position:100% 0}
+#picture.son{background-position:0 100%}
+#picture.visit{background-position:100% 100%}
+#picture span{position:absolute;font-size:clamp(10px,2.05cqw,14px);font-weight:650;line-height:1.4;color:#4039a0;background:#fff;border:1px solid #b0a6f0;border-radius:6px;padding:.25em .58em;white-space:nowrap;box-shadow:0 2px 6px #40308818;transform:translate(-50%,-50%)}
+#picture .point-0{left:23%;top:22%}
+#picture .point-1{left:61%;top:73%}
+#picture .point-2{left:14%;top:64%}
+#picture .point-3{left:78%;top:19%}
+#picture .point-4{left:68%;top:49%}
+#picture .brain{left:50.5%;top:18%;color:#fff;border-color:#6757d6;background:#6757d6}
+.experience .j-narrative{padding:22px clamp(20px,2.8vw,42px);gap:13px;min-width:0}
+.experience .view-tabs{align-self:flex-start;background:#f1f2f8;padding:4px;border:0;border-radius:12px;width:100%;max-width:360px}
+.experience .view-tabs button{flex:1;font-size:15px;padding:7px 10px;background:none}
+.experience .view-tabs button[aria-pressed=true]{background:#fff;color:#5040ad;box-shadow:0 1px 6px #3a305923}
+.experience .view-tabs button:hover{color:#554599;background:#e6e5f6}
+.experience #scene h2{margin:8px 0;font-size:clamp(23px,2vw,30px)}
+.experience #scene p{font-size:16px;line-height:1.7;margin-bottom:0}
+.j-time{font-size:17px}
+#actor{display:block;flex:none;min-width:0}
+.j-elder,.j-finale{display:flex;align-items:center;gap:12px;justify-content:flex-start}
+.experience #actor .xa[data-xa],.experience #actor .j-finale .xa[data-xa]{--size:64px;flex:none}
+.j-bubble{background:#f2f1fe;border-radius:14px;padding:10px 14px;box-shadow:none;font-size:17px;text-align:left}
+.j-bubble:after{top:calc(50% - 7px);left:-14px;border:7px solid transparent;border-right-color:#f2f1fe}
+.j-device{font-size:15px;box-shadow:none;border-radius:10px;background:#f5f6fa;padding:12px 14px}
+.j-card{width:100%;background:#fafaff;border:1px solid #e5e4f4;box-shadow:none;border-radius:14px;padding:0 14px 12px}
+.j-card-head{font-size:15px;padding:7px 14px;margin:0 -14px 8px}
+.j-card h3{font-size:17px;margin:5px 0}
+.j-card p{font-size:15px;line-height:1.5;margin:2px 0}
+.j-buttons,.j-card .j-buttons{margin-top:10px;gap:8px}
+.experience .j-buttons button{font-size:15px;padding:9px 12px}
+.experience #why{padding-top:10px}
+#move{display:flex}
+.experience #move #advance{padding:8px 14px;font-size:15px}
+.j-recap{margin:10px 0 0}
+.show-alert #scene p,.show-alert #move{display:none}
+.show-alert .j-card{background:white;box-shadow:0 4px 12px #44457412}
+.show-alert .j-row{font-size:14px;line-height:1.7}
+.show-alert .j-card .j-buttons button{color:#244bea;border:1px solid #244bea}
+.show-alert .j-card .j-buttons .blue{background:#244bea;color:white}
+@media(min-width:851px) and (max-height:820px){
+ .experience .j-narrative{padding:14px 26px;gap:10px}
+ .experience #scene h2{margin:5px 0}
+ .experience .show-alert #scene h2{display:none}
+ .j-heading{margin:10px 0 14px}
+}
+@media(max-width:850px){
+ .j-stage{grid-template-columns:1fr}
+ .experience .j-window{max-width:570px;margin:auto}
+ #picture{border-radius:0}
+ .experience .j-narrative{padding:14px 18px;gap:12px}
+ .experience .view-tabs{max-width:none}
+ .experience .j-heading{margin:12px 0}
+ .j-heading p{font-size:14px}
+ .j-card{padding:0 12px 12px}
+ .j-card-head{padding:9px 12px;margin-inline:-12px}
+ .show-alert .j-row{gap:8px}
+}
+@media(max-width:400px){
+ .experience .j-narrative{padding:12px;gap:10px}
+ .experience #scene h2{font-size:21px}
+ .experience #scene p{font-size:15px}
+ #actor .j-card:has(.j-row) h3{font-size:15px}
+ .show-alert .j-row{font-size:13px}
+}
+
+#picture.doorway .point-2{background:#5846b5;color:white;border:2px solid white}
+#picture.doorway .point-2:before{content:'上门核实 · '}
+#picture.doorway .point-2{left:21%}
+.experience #actor .j-device{width:100%;justify-content:space-between}
+.experience #actor .j-device b{color:#5442a6}
+@media(min-width:851px){
+ .experience .j-window{aspect-ratio:3/2}
+ #picture:not(.home){align-self:center}
+}
+@media(max-width:850px){
+ .experience .j-window{aspect-ratio:4/3}
+}
+
+.experience .j-note{flex-wrap:wrap;gap:4px 10px}.experience .j-note a{color:#5346ae;font-weight:650}
+
+.experience :is(#sound,#screen,#why,#story-reset){min-height:40px}
+@media(pointer:coarse){.experience :is(#sound,#screen,#why,#story-reset){min-height:44px}}

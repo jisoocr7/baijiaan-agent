@@ -103,4 +103,9 @@ def mount_frontend(app: FastAPI) -> None:
         target = _asset(root, asset) if asset and index else index
         if target is None:
             raise HTTPException(404, "Frontend file not found")
-        return FileResponse(target, media_type=_TYPES[target.suffix.lower()], headers=_HEADERS)
+        headers = _HEADERS
+        if root == PROJECT_ROOT / "frontend" / "stage":
+            headers = {**_HEADERS, "X-Frame-Options": "SAMEORIGIN",
+                       "Content-Security-Policy": _HEADERS["Content-Security-Policy"].replace(
+                           "frame-ancestors 'none'", "frame-ancestors 'self'")}
+        return FileResponse(target, media_type=_TYPES[target.suffix.lower()], headers=headers)

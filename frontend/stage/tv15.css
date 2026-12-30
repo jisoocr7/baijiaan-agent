@@ -1,0 +1,51 @@
+*{box-sizing:border-box}
+html,body{width:100%;height:100%}
+body{margin:0;overflow:hidden;font:500 2vw/1.45 "Microsoft YaHei UI","PingFang SC",sans-serif;color:#302958;background:radial-gradient(ellipse at 65% 68%,#fffacd77,transparent 43%),linear-gradient(155deg,#ffdfcf,#fff2df 43%,#ffcbaa);--land:url(assets/hills.svg);--ink2:#554978;--accent:#941938}
+body[data-period=noon]{background:linear-gradient(160deg,#8dd4fc,#d6f3ff 45%,#fff5d8 84%);--land:url(assets/noon.svg);color:#153c55;--ink2:#295971}
+body[data-period=night]{color:#fffbef;--ink2:#e1e6ff;--accent:#ffdfbd;--land:url(assets/night.svg);background:radial-gradient(ellipse at 78% 68%,#ffbca154,transparent 46%),linear-gradient(158deg,#111945 2%,#2c3571 44%,#725d97 69%,#ffd4aa)}
+.sky,.sky:after,main{position:absolute;inset:0;pointer-events:none}
+.sky:after{content:"";background:var(--land) center bottom/100% 100% no-repeat}
+.sky i{position:absolute;width:min(6.6vw,11vh);aspect-ratio:1;left:55%;top:13%;border-radius:50%;background:#ffffe3;box-shadow:0 0 4vw 1vw #ffec9dc4,0 0 9vw 2vw #ffe4ae80}
+[data-period=night] .sky{background:url(assets/stars.svg) top center/cover no-repeat}
+[data-period=night] .sky i{background:transparent;box-shadow:-1vw .6vw 0 -.1vw #ffedbe;filter:drop-shadow(0 0 1vw #ffde9780);transform:rotate(-12deg)}
+header{position:absolute;display:flex;align-items:center;gap:.65vw;left:7.1vw;top:7vh;font-weight:700;font-size:min(2.1vw,4vh)}
+header img{height:1.32em}
+.copy{position:absolute;left:7.2vw;top:42%;transform:translateY(-50%);width:51vw}
+#date,p{color:var(--ink2);font-size:min(2.45vw,4.6vh);font-weight:550;letter-spacing:.015em}
+time{display:block;margin:.02em 0 .12em -.035em;font:600 min(12.5vw,22.8vh)/1.03 "Segoe UI",sans-serif;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+h1{margin:0 0 1vh;font-size:min(4.85vw,8.45vh);letter-spacing:-.035em;line-height:1.3;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+body[data-pose=alarm] h1{color:var(--accent)}
+body[data-mode=focus] #date{display:none}
+body[data-mode=focus] time{font-size:min(4vw,7vh);margin-bottom:.6em;letter-spacing:0;color:var(--ink2)}
+body[data-mode=focus] p{margin-top:2vh;font-size:min(2.85vw,4.9vh)}
+.friend{position:absolute;height:min(41vw,72vh);right:7%;bottom:12.6%;aspect-ratio:384/468;background:radial-gradient(ellipse 44% 5% at 50% 95%,#32215650,transparent)}
+.friend div{position:absolute;inset:0;background:url(assets/poses.png) 48.6% 0/400% 218.8% no-repeat;transform-origin:50% 95%;filter:drop-shadow(0 .6vw 1.5vw #3726531a)}
+[data-period=night] .friend div{filter:drop-shadow(0 0 1.4vw #ffd7e436)}
+[data-pose=listen] .friend div{background-position:93.9% 0}
+:is([data-pose=alarm],[data-pose=thumb],[data-pose=concern]) .friend div{margin:0 5.5%;background:url(assets/status.png) .6% 58%/311.23% 113.72% no-repeat}
+[data-pose=alarm] .friend div{background-position:95.8% 58%}
+[data-pose=concern] .friend div{background-position:47.6% 58%}
+@media(prefers-reduced-motion:no-preference){
+ .friend div{animation:breath 5s ease-in-out infinite}
+ @keyframes breath{50%{transform:translateY(-.4vh) scale(1.012)}}
+}
+#notice{position:absolute;bottom:6vh;left:7vw;border-radius:2em;background:#242246ed;color:white;font-size:max(17px,1.55vw);padding:.5em 1.15em}
+nav{position:absolute;right:6.5vw;top:6vh;display:flex;gap:.6em;opacity:0;pointer-events:none;transition:opacity .2s}
+nav:focus-within,body.controls nav{opacity:1;pointer-events:auto}
+nav a,nav button{font-weight:600;line-height:1.5;font-family:inherit;font-size:max(16px,1.45vw);color:#302958;background:#fffdf5f5;text-decoration:none;border-radius:2em;padding:.6em 1.2em;min-height:44px;display:grid;place-items:center;border:0;cursor:pointer}
+nav :focus-visible{outline:4px solid #8870ff;outline-offset:4px}
+nav [hidden]{display:none}
+@media(max-aspect-ratio:1/1){
+ header{font-size:4.2vw;gap:1.3vw;top:6vh}
+ .copy{left:4vw;width:92vw;top:30%;text-align:center}
+ #date,p,body[data-mode=focus] p{font-size:min(5.2vw,4vh)}
+ time{font-size:min(21vw,14vh)}
+ h1{font-size:min(8vw,6.2vh)}
+ body[data-mode=focus] time{font-size:7vw}
+ .friend{height:min(78vw,44vh);right:50%;transform:translateX(50%);bottom:6%}
+ .sky:after{background-size:auto 65%;background-position:20% bottom}
+ .sky i{top:8%;left:80%}
+ #notice{bottom:3%;left:50%;transform:translateX(-50%);white-space:nowrap}
+ nav{top:5vh;gap:1vw}
+}
