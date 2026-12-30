@@ -2,7 +2,7 @@
 
 ![百家安，早上没烧水，先问一声。窗边的水壶连着智能插座。](docs/assets/morning.svg)
 
-**[小安实时问安与三端联调](docs/interactive.md) · [飞书联动](docs/competition.md) · [体验接口](http://47.110.151.209:8000/docs) · [查看实测](docs/validation.md) · [系统架构](docs/architecture.md) · [前端接入](docs/api_contract_v1.md) · [生态贡献](ecosystem/ecosystem_report.md)**
+**[家庭联络、安卓通知和拨号](docs/contact.md) · [小安实时问安与三端联调](docs/interactive.md) · [飞书联动](docs/competition.md) · [体验接口](http://47.110.151.209:8000/docs) · [查看实测](docs/validation.md) · [系统架构](docs/architecture.md) · [前端接入](docs/api_contract_v1.md) · [生态贡献](ecosystem/ecosystem_report.md)**
 
 百家安用水壶用电、门磁开合等日常信号，帮助独居老人和家人保持联系。家里无需安装摄像头。遇到作息变化，系统先向本人确认。遇到明确求救，系统直接告警。
 

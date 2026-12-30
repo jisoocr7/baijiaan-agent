@@ -24,7 +24,7 @@ class Update(Seen):
     live: int = Field(ge=0, le=1)
 
 
-def family_router(directory: Path) -> APIRouter:
+def family_router(directory: Path, hub=None) -> APIRouter:
     router = APIRouter(prefix="/link18", include_in_schema=False)
     headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
@@ -102,4 +102,13 @@ def family_router(directory: Path) -> APIRouter:
     def confirm(request: Request, item: Seen):
         return JSONResponse(store(authorize(request, "reader"), seen=item.id), headers=headers)
 
+    config = directory / "care.json"
+    if config.is_file():
+        from .care import Care, Policy
+        try:
+            care = Care(directory, Policy.model_validate_json(config.read_bytes()))
+            router.include_router(care.router(hub))
+        except (ValueError, OSError, sqlite3.Error):
+            import logging
+            logging.getLogger(__name__).error("Family contact extension disabled. Check local configuration.")
     return router

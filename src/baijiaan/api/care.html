@@ -1,0 +1,145 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>百家安 · 家庭联络</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7fc;color:#212845;font:17px/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:520px;padding:24px 18px 60px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin:0 4px 22px}header b{font-size:21px}header b:before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:50%;background:#e6914e}
+small,p{color:#535b75}section,article{border-radius:24px;background:white;padding:22px;margin:14px 0;box-shadow:0 5px 20px #34429d08}section:first-of-type{background:#eae6ff}h1,h2,p{margin:0 0 10px}h1{font-size:29px}h2{font-size:21px}
+button,a,input{display:block;text-decoration:none;width:100%;background:#493ea0;color:white;border:0;border-radius:15px;padding:15px 8px;margin-top:10px;text-align:center;font:inherit;font-weight:600;cursor:pointer}input{background:white;color:#303957;border:1px solid #c6c6de;cursor:text}button.light{color:#3e3885;background:#efeffc}button.red{background:#a83439}.urgent{background:#fff0e8}.urgent h2{color:#8d3028}button:disabled{opacity:.6}summary{cursor:pointer}#msg{color:#862b29}#voiceStatus{font-size:18px}body.elder{font-size:24px}body.elder h2{font-size:27px}body.elder button{padding:22px 8px}
+[hidden]{display:none!important}
+</style>
+<main><header><b>百家安</b><small id="role">家庭联络</small></header>
+<p role="alert" id="msg"></p>
+<section><h1 id="title">正在连接小安</h1><div id="desc">请稍候</div><button hidden id="ack">我已看到</button></section>
+<section hidden id="talk"><h2>网络语音</h2><p id="voiceStatus">双方打开页面并同意后开始通话</p>
+<button id="join">发起语音通话</button><button class="red" hidden id="end">挂断</button><small>接听等待期间不传送人声，声音经服务器实时转发，不录音。</small></section>
+<section hidden id="phone"><h2>电话回拨</h2>
+<details id="settings"><summary>设置本人手机号</summary><input id="num" autocomplete="off" type="tel" inputmode="tel" maxlength="11" placeholder="仅保留在本页，刷新清空">
+<small>由手机系统拨号，按套餐计费。请确认号码并征得对方同意。</small></details>
+<a hidden id="dial">打开拨号盘</a></section>
+<div id="cases"></div><small id="hint"></small></main>
+<script>
+const $=id=>document.getElementById(id);
+let auth=location.hash.slice(1),busy=false,current,version=0,invite=false;
+if(auth){history.replaceState(null,'',location.pathname);sessionStorage.setItem('care',auth)}
+else auth=sessionStorage.getItem('care')||'';
+async function api(path,body){
+ const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+auth,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(6000)});
+ if(!r.ok)throw Error(r.status===409?'进度已变化，请重新核对':r.status===401||r.status===403?'请使用有效的专属邀请进入':'网络异常，请及时电话确认');
+ return r.json();
+}
+$('num').oninput=()=>{
+ const n=$('num').value.trim(),valid=/^1[3-9]\d{9}$/.test(n);
+ $('dial').hidden=!valid;$('dial').removeAttribute('href');
+ if(valid){$('dial').href='tel:'+n;$('dial').textContent='拨打尾号 '+n.slice(-4)}
+};
+$('settings').open=true;
+const phases={requested:'已请求协助',accept:'协助人已接单',arrive:'已到现场',safe:'已反馈平安，待家人核实',urgent:'现场仍需帮助'};
+const calls={claimed:'设备已领取拨号任务',launched:'已交给系统拨号，接通待核实',failed:'设备拨号失败，请手动联系'};
+const delivery={queued:'等待发送',accepted:'平台已接受',unknown:'结果未知',disabled:'通道关闭',invalid:'配置错误',unconfigured:'未配置',rejected:'平台拒绝'};
+function card(row,role){
+ const el=document.createElement('article'),v=row.visit;
+ function add(tag,t){const a=document.createElement(tag);a.textContent=t;el.append(a);return a}
+ function btn(t,a,c='light'){
+  const b=add('button',t);b.className=c;
+  b.onclick=()=>{if(a==='resolve'&&!confirm('确认已核实本人平安，结束本次跟进？'))return;act('act',{event:row.event,action:a})};
+ }
+ if(role==='helper'){
+  add('h2',phases[v]);add('small','任务 '+row.event.slice(-6));
+  if(v==='requested')btn('我来协助','accept','');
+  if(v==='accept')btn('已到现场','arrive','');
+  if(v==='arrive'){btn('仍需帮助','urgent','red');btn('反馈已见本人平安','safe')}
+  return el;
+ }
+ if(row.kind===4||v==='urgent')el.className='urgent';
+ add('h2',row.kind===4?'需要帮助':'问安待确认');
+ add('small',new Date(row.started*1000).toLocaleString('zh-CN')+' · '+row.event.slice(-6));
+ if(v)add('p',phases[v]);
+ if(row.call)add('p',calls[row.call]);
+ for(const [k,status] of Object.entries(row.notifications))add('p',(k==='visit'?'协助通知':'家属通知')+' · '+delivery[status]);
+ if(row.callback)add('p',row.callback==='connected'?'家属记录已接通':'家属记录未接听');
+ btn('记录已接通','connected');btn('记录未接听','missed');
+ if(!v)btn('请求邻居协助','request','');
+ if(row.callback==='connected'||v==='safe')btn('核实平安并结束','resolve','');
+ return el;
+}
+let prev='';
+function show(s,d){
+ const role=s.role;
+ $('role').textContent={reader:'家属端',helper:'协助端',elder:'本人端'}[role];
+ document.body.className=role;
+ $('talk').hidden=role==='helper';$('phone').hidden=role!=='reader';
+ $('title').textContent=role==='elder'?'小安在这里':role==='helper'?(s.cases.length?'请协助核实':'暂无协助任务'):
+ (['小安在守护','正在问候','等待回答','本人已报平安','收到求助','问安待确认','请检查设备','正在识别'][d.s]||'等待设备连接');
+ if(role==='reader'&&d.s===4&&s.cases.some(r=>r.kind===4))$('title').textContent='需要尽快联系本人';
+ $('desc').textContent=role==='elder'?'想听听家人的声音，就点下面的按钮。':role==='helper'?'仅显示已分配的任务':
+ (d.online?'设备在线':'设备离线，显示上次状态')+(d.board?' · 小安已收到已读回执':d.got?' · 家人已读':'');
+ $('ack').hidden=role!=='reader'||![4,5].includes(d.s)||!!d.got;
+ $('hint').textContent=role==='reader'?'已读仅回传小安，确认平安后再结束跟进。':'';
+ const pending=!!s.incoming;
+ if(!socket){$('join').textContent=pending?'接听家人语音':'发起语音通话';
+ if(pending!==invite){$('voiceStatus').textContent=pending?'家人正在呼叫你':'双方打开页面并同意后开始通话';if(pending)navigator.vibrate?.([200,100,200]);invite=pending}}
+ const key=JSON.stringify(s.cases);
+ if(prev!==key){$('cases').replaceChildren(...s.cases.map(r=>card(r,role)));prev=key}
+}
+async function refresh(){
+ if(busy||document.hidden)return;
+ const seq=++version;
+ try{
+  if(!/^[a-f0-9]{48}$/.test(auth))throw Error('请使用专属邀请进入');
+  const s=await api('state'),d=s.role==='reader'?await api('../state'):{};
+  if(seq!==version)return;
+  current=d;show(s,d);$('msg').textContent='';
+ }catch(e){if(seq===version){$('msg').textContent=e.message;$('ack').hidden=true;$('cases').replaceChildren();prev='';$('title').textContent='尚未同步';$('desc').textContent='请检查连接或直接电话确认'}}
+}
+async function act(path,body){
+ if(busy)return;
+ busy=true;version++;
+ try{await api(path,body)}catch(e){alert(e.message)}
+ finally{busy=false;refresh()}
+}
+$('ack').onclick=()=>act('../seen',{id:current.id});
+let socket=null,ctx,mic,node,input,deadline,live=false,next=0;
+function stop(t){
+ const old=socket;socket=null;live=false;clearTimeout(deadline);old?.close();
+ mic?.getTracks().forEach(t=>t.stop());node?.disconnect();input?.disconnect();ctx?.close();ctx=null;mic=null;
+ $('join').hidden=false;$('end').hidden=true;$('voiceStatus').textContent=t;invite=false;
+}
+$('end').onclick=()=>stop('已挂断');
+$('join').onclick=async()=>{
+ if(socket)return;
+ $('join').hidden=true;$('end').hidden=false;
+ $('voiceStatus').textContent='请允许使用麦克风';
+ try{
+  const local=ctx=new AudioContext({sampleRate:16000});await local.resume();
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+  if(ctx!==local){stream.getTracks().forEach(t=>t.stop());return}
+  mic=stream;input=ctx.createMediaStreamSource(mic);
+  node=ctx.createScriptProcessor(1024,1,1);input.connect(node);node.connect(ctx.destination);
+  const ws=socket=new WebSocket('wss://'+location.host+location.pathname+'voice');
+  ws.binaryType='arraybuffer';next=0;
+  deadline=setTimeout(()=>stop('无人接听，请改用电话'),45000);
+  ws.onopen=()=>ws.send('Bearer '+auth);
+  ws.onclose=()=>{if(ws===socket)stop('通话已结束')};
+  node.onaudioprocess=e=>{
+   if(ws!==socket||ws.readyState!==1||ws.bufferedAmount>8192)return;
+   const pcm=new Int16Array(1024);
+   if(live){const a=e.inputBuffer.getChannelData(0);for(let i=0;i<a.length;i++)pcm[i]=Math.min(1,Math.max(-1,a[i]))*32767}
+   ws.send(pcm.buffer);
+  };
+  ws.onmessage=e=>{
+   if(ws!==socket)return;
+   if(e.data==='waiting')$('voiceStatus').textContent='正在呼叫，等待对方接听';
+   else if(e.data==='ended')stop('对方已挂断');
+   else if(e.data==='live'){live=true;clearTimeout(deadline);$('voiceStatus').textContent='语音已接通'}
+   else if(live&&e.data instanceof ArrayBuffer){
+    if(next>ctx.currentTime+.4)return;
+    const data=new Int16Array(e.data),buf=ctx.createBuffer(1,data.length,16000),p=buf.getChannelData(0);
+    for(let i=0;i<data.length;i++)p[i]=data[i]/32768;
+    const out=ctx.createBufferSource();out.buffer=buf;out.connect(ctx.destination);next=Math.max(ctx.currentTime+.02,next);out.start(next);next+=buf.duration;
+   }
+  };
+ }catch{stop('语音未连接，请检查麦克风权限和网络')}
+};
+window.addEventListener('pagehide',()=>stop('已挂断'));
+document.addEventListener('visibilitychange',refresh);refresh();setInterval(refresh,2200);
+</script></html>

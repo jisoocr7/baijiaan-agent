@@ -608,7 +608,7 @@ def create_app(settings: Settings | None = None, *, competition_transport=None) 
 
     family_dir = Path(".rc18")
     if (family_dir / "sessions.json").is_file():
-        app.include_router(family_router(family_dir.resolve()))
+        app.include_router(family_router(family_dir.resolve(), hub))
     mount_frontend(app)
     close_stage = None
     from baijiaan.api.frontend import _release

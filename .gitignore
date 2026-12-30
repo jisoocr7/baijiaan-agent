@@ -41,3 +41,11 @@ Thumbs.db
 hardware/rc18/speaker18/model.h
 hardware/rc18/ESP-SR-LICENSE.txt
 hardware/rc18/espressif*.zip
+
+# Private invitations and Android build output
+*.private
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore

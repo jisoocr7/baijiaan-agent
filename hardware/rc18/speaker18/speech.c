@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "decision.h"
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -30,9 +31,9 @@ int setup_voice17(void){
  diag17(8);
  if(esp_mn_commands_alloc(mn,net)!=ESP_OK)return -6;
  diag17(9);
- const char *phrases[]={"wo mei shi","wo ting hao de","wo hen hao","wo hao zhe ne","wo hao zhe lei","an mei shi","wo mei shi er","wo mei shi ni fang xin","wo xu yao bang zhu","jiu ming","bang bang wo","kuai lai ren","wo bu shu fu","wo shuai dao le","jiao hai zi","gei wo jiao ren","wo you shi","wo bu hao","wo mei fa dong","wo bu tai hao","deng yi xia","ni shuo shen me","xiao an xiao an","wo bu shi mei shi"};
+ const char *phrases[]={"wo mei shi","wo ting hao de","wo hen hao","wo hao zhe ne","wo hao zhe lei","an mei shi","wo mei shi er","wo mei shi ni fang xin","wo xu yao bang zhu","jiu ming","bang bang wo","kuai lai ren","wo bu shu fu","wo shuai dao le","jiao hai zi","gei wo jiao ren","wo you shi","wo bu hao","wo mei fa dong","wo bu tai hao","deng yi xia","ni shuo shen me","xiao an xiao an","wo bu shi mei shi","wo mei shi dan shi wo xu yao bang zhu","dan shi wo xu yao bang zhu","wo mei shi kuai lai ren"};
  for(int i=0;i<sizeof(phrases)/sizeof(*phrases);++i)
-   if(esp_mn_commands_phoneme_add(i<8?1:i<20?2:3,phrases[i],phrases[i])!=ESP_OK)return -100-i;
+   if(esp_mn_commands_phoneme_add(i<8?1:(i<20||i>=24)?2:3,phrases[i],phrases[i])!=ESP_OK)return -100-i;
  diag17(10);
  esp_mn_error_t *err=esp_mn_commands_update();
  if(err&&err->num)return -200-err->num;
@@ -47,7 +48,7 @@ int setup_voice17(void){
  return chunk;
 }
 int classify17(const int16_t *samples,int count,float *prob,int *conflict){
- int chosen=0;
+ VoiceChoice choice={0};
  *prob=0;*conflict=0;
  mn->clean(net);
  for(int i=0;i<count+11200;i+=chunk){
@@ -56,16 +57,14 @@ int classify17(const int16_t *samples,int count,float *prob,int *conflict){
   if(state==ESP_MN_STATE_DETECTED){
     esp_mn_results_t *r=mn->get_results(net);
     if(r&&r->num>0){
-      int id=r->command_id[0];float p=r->prob[0];
-      for(int k=1;k<r->num;k++)if(r->command_id[k]!=id&&r->prob[k]>.35f)*conflict=1;
-      if(chosen&&chosen!=id)*conflict=1;
-      if(id==2||!chosen||p>*prob){chosen=id;*prob=p;}
-      if(id==2)break;
+      for(int k=0;k<r->num;k++)consider17(&choice,r->command_id[k],r->prob[k],k==0);
+      if(choice.id==2 && choice.score>=.83f)break;
     }
     mn->clean(net);
   }
   if(i%(chunk*10)==0)vTaskDelay(1);
  }
  mn->clean(net);memset(input,0,chunk*sizeof(int16_t));
- return chosen;
+ *prob=choice.score;*conflict=choice.conflict;
+ return choice.id;
 }
