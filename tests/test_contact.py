@@ -370,3 +370,87 @@ def test_new_help_requires_new_confirmation(env):
     assert e.c.get("state", headers=e.auth("reader")).json()["board"] == 1
     e.care.tick()
     assert e.sent == ["help"]
+
+
+def test_xiaomi_separate_once_and_no_replay(env, monkeypatch):
+    e = env
+    e.cfg.xiaomi_push = True
+    with patch("baijiaan.api.care.push_xiaomi", return_value="unknown") as send:
+        assert e.send().text == "0\n"
+        for _ in range(5):
+            e.care.tick()
+        send.assert_called_once_with("board-123", "help")
+        assert e.sent == ["help"]
+        row = e.care.view("reader")["cases"][0]
+        assert row["notifications"] == {"mi:help": "unknown", "help": "accepted"}
+        assert e.send().text == "0\n"
+        e.act("reader", "request")
+        e.care.tick()
+        assert e.sent == ["help", "visit"]
+        assert send.call_count == 1
+
+
+def test_enabling_does_not_resend_old_help(env):
+    env.send()
+    env.care.tick()
+    env.cfg.xiaomi_push = True
+    with patch("baijiaan.api.care.push_xiaomi") as sender:
+        env.care.tick()
+        sender.assert_not_called()
+
+
+def test_xiaomi_form_and_errors(monkeypatch):
+    from urllib.parse import parse_qs
+
+    from baijiaan.adapters.xiaomi import push_xiaomi
+
+    for key in ("BJA_MI_REG_ID", "BJA_MI_CHANNEL", "BJA_MI_SECRET"):
+        monkeypatch.delenv(key, raising=False)
+    assert push_xiaomi("board-123", "help") == "unconfigured"
+    device = secrets.token_hex(24)
+    secret = secrets.token_hex(24)
+    monkeypatch.setenv("BJA_MI_SECRET", secret)
+    monkeypatch.setenv("BJA_MI_CHANNEL", "test-private")
+    monkeypatch.setenv("BJA_MI_REG_ID", device + "," + device)
+    assert push_xiaomi("board-123", "help") == "invalid"
+    monkeypatch.setenv("BJA_MI_REG_ID", device)
+    keys = []
+
+    def handle(req):
+        assert str(req.url) == "https://api.xmpush.xiaomi.com/v3/message/regid"
+        assert req.headers["Authorization"] == "key=" + secret
+        body = req.content.decode()
+        assert "board-123" not in body and secret not in body
+        data = parse_qs(body)
+        assert data["registration_id"] == [device]
+        assert data["extra.channel_id"] == ["test-private"]
+        assert data["time_to_live"] == ["60000"]
+        keys.append(data["extra.jobkey"][0])
+        return httpx.Response(200, json={"result": "ok", "code": 0})
+
+    for kind in ("help", "help", "check"):
+        assert push_xiaomi("board-123", kind, httpx.MockTransport(handle)) == "accepted"
+    assert keys[0] == keys[1] != keys[2]
+
+    def timeout(req):
+        raise httpx.ReadTimeout("offline")
+
+    assert push_xiaomi("board-123", "help", httpx.MockTransport(timeout)) == "unknown"
+    assert push_xiaomi("board-123", "visit", httpx.MockTransport(handle)) == "invalid"
+    deny = httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"result": "error", "code": 1})
+    )
+    assert push_xiaomi("board-123", "help", deny) == "rejected"
+
+
+def test_disabled_channel_is_final_at_insert(env):
+    from contextlib import closing
+
+    env.cfg.family_push = False
+    env.cfg.xiaomi_push = True
+    with closing(env.care.db()) as db, db:
+        env.care.job(db, "board-123", "help")
+        assert dict(db.execute("SELECT kind,state FROM jobs")) == {
+            "help": "disabled",
+            "mi:help": "queued",
+        }

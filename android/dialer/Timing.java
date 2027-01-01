@@ -24,6 +24,13 @@ final class Timing {
                 Math.abs((wallNow - wallStart) - sinceStart) > 750L) return -1;
         return wallPost - wallStart;
     }
+    static String stage(long fired, long sent, long posted) {
+        if (fired < 0 || sent < fired || posted < 0) return "缺少时间记录";
+        if (fired > TARGET + 1000) return "系统回调延迟";
+        if (sent > TARGET + 1000) return "回调后提交延迟";
+        if (posted > TARGET + 1000) return "提交后系统发布延迟";
+        return "按时发布";
+    }
     static String verdict(long sent, long post, boolean listed, boolean interactive, long on) {
         if (sent < 0) return "尚未观察到通知提交";
         if (sent > TARGET + 1000) return "应用提交偏晚，请对照启动和亮屏时间";

@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from baijiaan.adapters.contact import push
+from baijiaan.adapters.xiaomi import push_xiaomi
 
 LOG = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     room: int = Field(ge=0)
     family_push: bool = False
+    xiaomi_push: bool = False
     helper_push: bool = False
     dial: bool = False
     morning: bool = False
@@ -96,9 +98,15 @@ class Care:
             ).fetchone()
             return json.loads(row[0]) if row else {}
 
-    @staticmethod
-    def job(db, event, kind):
-        db.execute("INSERT OR IGNORE INTO jobs VALUES(?,?,'queued')", (event, kind))
+    def job(self, db, event, kind):
+        add = "INSERT OR IGNORE INTO jobs VALUES(?,?,?)"
+        enabled = self.cfg.helper_push if kind == "visit" else self.cfg.family_push
+        new = db.execute(
+            add, (event, kind, "queued" if enabled else "disabled")
+        ).rowcount
+        # Enabling the provider must not replay pre-existing household events.
+        if new and self.cfg.xiaomi_push and kind != "visit":
+            db.execute(add, (event, "mi:" + kind, "queued"))
 
     def observe(self, db, event, kind, started):
         cfg = self.cfg
@@ -211,20 +219,30 @@ class Care:
                     self.job(db, event, "visit")
             # Reserve before the network call. Do not replay an ambiguous delivery on restart.
             job = db.execute("""SELECT j.* FROM jobs j JOIN cases c USING(event)
-                              WHERE j.state='queued' AND (c.closed=0 OR j.kind='fault')
-                              ORDER BY j.kind='help' DESC,j.rowid LIMIT 1""").fetchone()
+                              WHERE j.state='queued' AND (c.closed=0 OR j.kind IN ('fault','mi:fault'))
+                              ORDER BY j.kind IN ('mi:help','help','urgent','mi:urgent') DESC,
+                                       j.kind LIKE 'mi:%' DESC,j.rowid LIMIT 1""").fetchone()
             if job:
                 db.execute(
                     "UPDATE jobs SET state='unknown' WHERE event=? AND kind=?",
                     (job["event"], job["kind"]),
                 )
         if job:
-            helper = job["kind"] == "visit"
-            enabled = self.cfg.helper_push if helper else self.cfg.family_push
-            name = "BJA_HELPER_HOOK" if helper else "BJA_FAMILY_HOOK"
-            status = (
-                self.sender(os.getenv(name, ""), job["kind"]) if enabled else "disabled"
-            )
+            if job["kind"].startswith("mi:"):
+                status = (
+                    push_xiaomi(job["event"], job["kind"][3:])
+                    if self.cfg.xiaomi_push
+                    else "disabled"
+                )
+            else:
+                helper = job["kind"] == "visit"
+                enabled = self.cfg.helper_push if helper else self.cfg.family_push
+                name = "BJA_HELPER_HOOK" if helper else "BJA_FAMILY_HOOK"
+                status = (
+                    self.sender(os.getenv(name, ""), job["kind"])
+                    if enabled
+                    else "disabled"
+                )
             with closing(self.db()) as db, db:
                 db.execute(
                     "UPDATE jobs SET state=? WHERE event=? AND kind=?",

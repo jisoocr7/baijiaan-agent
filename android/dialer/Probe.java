@@ -139,6 +139,8 @@ public final class Probe extends BroadcastReceiver {
         boolean interactive=p.getBoolean("interactive",false);
         long sent=p.getLong("sent",-1), age=SystemClock.elapsedRealtime()-run;
         String message=Timing.verdict(sent,p.getLong("post",-1),p.contains("found"),interactive,p.getLong("on",-1));
+        if(sent>Timing.TARGET+1000 && p.getLong("post",-1)>=0)
+            message=Timing.stage(p.getLong("fired",-1),sent,p.getLong("post",-1));
         if(!p.contains("fired"))message=age<0||age>120000?"本次计时已过期，未收到回调":
             (age<Timing.TARGET?"等待系统唤醒":"已到期，尚未收到系统回调");
         return "2.2 · 点击 "+stamp(p.getLong("wall",0))+" · 登记 "+seconds(p,"armed")+

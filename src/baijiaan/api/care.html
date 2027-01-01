@@ -55,7 +55,7 @@ function card(row,role){
  add('small',new Date(row.started*1000).toLocaleString('zh-CN')+' · '+row.event.slice(-6));
  if(v)add('p',phases[v]);
  if(row.call)add('p',calls[row.call]);
- for(const [k,status] of Object.entries(row.notifications))add('p',(k==='visit'?'协助通知':'家属通知')+' · '+delivery[status]);
+ for(const [k,status] of Object.entries(row.notifications))add('p',(k==='visit'?'协助通知':k.startsWith('mi:')?'小米推送':'家属飞书')+' · '+delivery[status]);
  if(row.callback)add('p',row.callback==='connected'?'家属记录已接通':'家属记录未接听');
  btn('记录已接通','connected');btn('记录未接听','missed');
  if(!v)btn('请求邻居协助','request','');

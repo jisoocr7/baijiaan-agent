@@ -4,6 +4,12 @@ public final class TimingTest {
     public static void main(String[] args) {
         // Xiaomi 15: 2.1 did not call notify until +44.58 s; published at +44.59 s.
         assert Timing.verdict(44580,44590,true,true,44640).contains("应用提交偏晚");
+        // 2.2: receiver entry itself was late, not OS publication or volume settings.
+        assert Timing.stage(49550,49550,49550).equals("系统回调延迟");
+        assert Timing.stage(12000,49550,49550).equals("回调后提交延迟");
+        assert Timing.stage(12000,12000,49550).equals("提交后系统发布延迟");
+        assert Timing.stage(12000,12010,12010).equals("按时发布");
+        assert Timing.stage(-1,-1,-1).equals("缺少时间记录");
         assert Timing.deadline(1000) == 13000;
         assert Timing.accept(1000,1000,13000,false);
         assert Timing.accept(1000,1000,45580,false);
@@ -35,6 +41,6 @@ public final class TimingTest {
         assert stats.summary().contains("3 次，成功 2 次");
         assert stats.summary().contains("41.00 秒");
         assert stats.summary().contains("46.20 秒");
-        System.out.println("PASS Xiaomi 44.58 s, deadlines, sleep, duplicate/stale alarms, clock change, wake ordering and network gaps");
+        System.out.println("PASS Xiaomi 44.58 / 49.55 s, deadlines, sleep, duplicate/stale alarms, clock change, wake ordering and network gaps");
     }
 }
