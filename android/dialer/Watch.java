@@ -9,7 +9,7 @@ import java.util.Date;
 import java.util.concurrent.*;
 import org.json.JSONObject;
 
-/** Explicitly started 30-minute listening window. Never starts a call, microphone or screen. */
+/** Explicitly started 30-minute listening window. Only live calls request full-screen presentation. */
 public final class Watch extends Service {
     private static final int SYNC=10, EVENT=11, EXPIRED=12, INCOMING=13;
     static volatile String status="未开启接收";
@@ -18,7 +18,7 @@ public final class Watch extends Service {
     static void silence(){if(current!=null)current.attention.stop();}
     static boolean audible(){return current!=null&&current.attention.active();}
     private String incomingId="", familyLink;
-    static boolean ringing(String id){return current!=null&&!id.isEmpty()&&id.equals(current.incomingId);}
+    static boolean ringing(String id){return current!=null&&id!=null&&!id.isEmpty()&&id.equals(current.incomingId)&&!VoiceService.active();}
     static boolean active(){return current!=null;}
     static void dismissIncoming(Context c){
         if(current!=null)current.restoreStatus();
@@ -26,6 +26,7 @@ public final class Watch extends Service {
     }
     private boolean showingCall;
     private void restoreStatus(){
+        incomingId="";
         attention.clear(true);
         if(showingCall){
             showingCall=false;
@@ -76,12 +77,22 @@ public final class Watch extends Service {
                     .setContentTitle("百家安").setContentText(call?"语音来电，解锁后接听":"收到提醒，解锁后查看")
                     .setContentIntent(open).build());
             if(!call)b.setGroup("care");
-            if(call||kind==EVENT&&plan.priority()>=WatchPlan.HELP){
-                // Local player owns attention on this event. Keep the system card silent.
-                b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+            if(kind==EVENT&&plan.priority()>=WatchPlan.HELP){
+                // The visible version never includes names, family status or visit details.
+                b.setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setContentTitle("百家安 · 紧急提醒")
+                    .setContentText("请解锁查看，并尽快联系家人")
+                    .setCategory(Notification.CATEGORY_MESSAGE);
             }
             if(call){
-                b.setTimeoutAfter(45000).setGroup("family.voice");
+                b.setTimeoutAfter(45000).setGroup("family.voice").setVisibility(Notification.VISIBILITY_PUBLIC);
+                if(incomingId.matches("[a-f0-9]{24}")&&Incoming.mayPresent(this)){
+                    Intent page=new Intent(this,Incoming.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                        .setAction("show."+incomingId).putExtra("invitation",incomingId);
+                    b.setFullScreenIntent(PendingIntent.getActivity(this,15,page,PendingIntent.FLAG_IMMUTABLE),true);
+                    trace("call-fullscreen-request");
+                }else trace("call-card-only");
                 if(callStyle&&Build.VERSION.SDK_INT>=31&&incomingId.matches("[a-f0-9]{24}")){
                     Intent answer=new Intent(this,Answer.class).setAction("answer."+incomingId).putExtra("invitation",incomingId);
                     Intent decline=new Intent(this,Watch.class).setAction("decline."+incomingId).putExtra("invitation",incomingId);

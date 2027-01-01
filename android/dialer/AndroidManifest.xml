@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.baijiaan.dialer.lab" android:versionCode="8" android:versionName="3.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.baijiaan.dialer.lab" android:versionCode="9" android:versionName="3.4">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -6,6 +6,7 @@
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
@@ -15,6 +16,9 @@
     <service android:name="cn.baijiaan.dialer.VoiceService" android:foregroundServiceType="microphone" android:exported="false"/>
     <service android:name="cn.baijiaan.dialer.Watch" android:foregroundServiceType="dataSync" android:exported="false"/>
     <activity android:name="cn.baijiaan.dialer.Answer" android:exported="false" android:theme="@android:style/Theme.NoDisplay"/>
+    <activity android:name="cn.baijiaan.dialer.Incoming" android:exported="false"
+        android:excludeFromRecents="true" android:taskAffinity="" android:showWhenLocked="true"
+        android:turnScreenOn="true" android:screenOrientation="portrait"/>
     <activity android:name="cn.baijiaan.dialer.Home" android:launchMode="singleTask" android:exported="true" android:screenOrientation="portrait">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

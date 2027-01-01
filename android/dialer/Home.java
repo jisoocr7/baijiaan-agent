@@ -34,6 +34,7 @@ public final class Home extends Activity {
     private ScrollView scroll;
     private TextView title, info, badge, error, voice, receive, hint;
     private Button ack, join, hang, mute, speaker, receiveBtn, connect, quiet;
+    private Button displayAccess;
     private EditText code;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int r){
@@ -77,7 +78,7 @@ public final class Home extends Activity {
     }
     private void settings(){
         String diagnostic=Notice.settings(this)+"\n"+Notice.prefs(this).getString("window","暂无接收记录");
-        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.3")
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.4")
             .setMessage(diagnostic+"\n\n接收期间会增加耗电，系统休眠或网络中断可能延迟提醒。")
             .setPositiveButton("通知设置",(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -139,6 +140,13 @@ public final class Home extends Activity {
         receive=label(watch,"",15,SUB,false);
         label(watch,"求助和来电会响铃、振动，遵循静音与勿扰设置。",14,SUB,false);
         receiveBtn=button(watch,"开启 30 分钟接收",TINT,v->listen());
+        displayAccess=button(watch,"允许来电全屏显示",TINT,v->{
+            if(Build.VERSION.SDK_INT>=34){
+                try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}
+                catch(RuntimeException e){warn("请在系统设置中搜索“全屏通知”，选择百家安");}
+            }
+        });
+        show(displayAccess,false);
         follow=box(stack,false);
         hint=label(stack,"",14,SUB,false);
     }
@@ -160,6 +168,8 @@ public final class Home extends Activity {
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);scroll.scrollTo(0,0);next=0;}
     @Override protected void onResume(){
+        show(displayAccess,!Incoming.allowed(this));
+        if(usb)android.util.Log.i("BJAUsb",Incoming.allowed(this)?"full-permission-allowed":"full-permission-needed");
         super.onResume();visible=true;next=0;
         String accepted=Answer.take();
         if(!accepted.isEmpty())pendingAnswer=accepted;
