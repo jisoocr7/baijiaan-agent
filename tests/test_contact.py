@@ -212,6 +212,55 @@ def test_https_isolation_and_voice(env):
             assert new["incoming"] and new["incoming_id"] != ringing["incoming_id"]
 
 
+def test_call_actions_apply_only_to_present_incoming_session(env):
+    e = env
+    (e.tmp_path / "care.json").write_text(Policy(room=11).model_dump_json())
+    app = FastAPI()
+    app.include_router(family_router(e.tmp_path))
+    url = "wss://testserver/link18/care/voice"
+    with TestClient(app, base_url="https://testserver/link18/care/") as c:
+        with c.websocket_connect(url) as x:
+            x.send_text(e.auth("elder")["Authorization"])
+            assert x.receive_text() == "waiting"
+            ident = c.get("state", headers=e.auth("reader")).json()["incoming_id"]
+            for role in ("elder", "helper"):
+                assert (
+                    c.post(
+                        "decline", json={"call": ident}, headers=e.auth(role)
+                    ).status_code
+                    == 403
+                )
+            assert (
+                c.post(
+                    "decline", json={"call": ident}, headers=e.auth("reader")
+                ).status_code
+                == 200
+            )
+            assert x.receive_text() == "declined"
+        with c.websocket_connect(url) as z:
+            z.send_text(e.auth("elder")["Authorization"])
+            assert z.receive_text() == "waiting"
+            assert (
+                c.post(
+                    "decline", json={"call": ident}, headers=e.auth("reader")
+                ).status_code
+                == 409
+            )
+            with c.websocket_connect(url, headers={"X-Family-Answer": ident}) as old:
+                old.send_text(e.auth("reader")["Authorization"])
+                assert old.receive()["type"] == "websocket.close"
+            now = c.get("state", headers=e.auth("reader")).json()["incoming_id"]
+            with c.websocket_connect(url, headers={"X-Family-Answer": now}) as y:
+                y.send_text(e.auth("reader")["Authorization"])
+                assert y.receive_text() == z.receive_text() == "live"
+                assert (
+                    c.post(
+                        "decline", json={"call": now}, headers=e.auth("reader")
+                    ).status_code
+                    == 409
+                )
+
+
 def test_live_updates_are_scoped_and_include_urgent_and_voice(env):
     e = env
     (e.tmp_path / "care.json").write_text(Policy(room=11).model_dump_json())

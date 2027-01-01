@@ -70,7 +70,7 @@ final class WatchFeed {
             int kind=row.getInt("kind");
             JSONObject jobs=row.getJSONObject("notifications");
             plan.incident(frame,event,kind,row.optString("visit"),jobs.has("check"),
-                    raw.equals(event)&&read&&state==kind);
+                    row.optBoolean("seen")||raw.equals(event)&&read&&state==kind);
         }
         return frame;
     }

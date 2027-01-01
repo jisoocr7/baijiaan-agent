@@ -26,6 +26,7 @@ public final class Home extends Activity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private String link="", role="", lastCases="";
     private boolean usb, visible, loading, sending, incoming, connected;
+    private String ringingId="",pendingAnswer="",requestedAnswer="";
     private long next, liveSince;
     private int generation;
     private JSONObject board;
@@ -76,7 +77,7 @@ public final class Home extends Activity {
     }
     private void settings(){
         String diagnostic=Notice.settings(this)+"\n"+Notice.prefs(this).getString("window","暂无接收记录");
-        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.1")
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.2")
             .setMessage(diagnostic+"\n\n接收期间会增加耗电，系统休眠或网络中断可能延迟提醒。")
             .setPositiveButton("通知设置",(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -155,7 +156,12 @@ public final class Home extends Activity {
         Notice.channels(this);layout();link=Binding.load(this,usb);reset();
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);scroll.scrollTo(0,0);next=0;}
-    @Override protected void onResume(){super.onResume();visible=true;next=0;main.post(tick);}
+    @Override protected void onResume(){
+        super.onResume();visible=true;next=0;
+        String accepted=Answer.take();
+        if(!accepted.isEmpty())pendingAnswer=accepted;
+        main.post(tick);
+    }
     @Override protected void onPause(){visible=false;main.removeCallbacks(tick);super.onPause();}
     @Override protected void onDestroy(){generation++;io.shutdownNow();super.onDestroy();}
     private final Runnable tick=new Runnable(){
@@ -236,6 +242,7 @@ public final class Home extends Activity {
             JSONObject r=rows.optJSONObject(i);if(r!=null&&(r.optInt("kind")==4||r.optString("visit").equals("urgent")))urgent=true;
         }
         boolean call=s.optBoolean("incoming")&&!VoiceService.active();
+        ringingId=call?s.optString("incoming_id",""):"";
         if(call&&!incoming)scroll.scrollTo(0,0);
         incoming=call;badge.setText((usb?"隔离测试  ·  ":"")+(reader?"家属端":"本人端"));
         boolean seen=d.optInt("got")==1;
@@ -257,6 +264,11 @@ public final class Home extends Activity {
             if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null)incident(r);}
         }
         update();
+        if(visible&&!pendingAnswer.isEmpty()){
+            String request=pendingAnswer;pendingAnswer="";
+            if(request.equals(ringingId))startCall();
+            else Toast.makeText(this,"这通来电已结束",Toast.LENGTH_SHORT).show();
+        }
     }
     private void incident(JSONObject r){
         LinearLayout v=card(follow,WHITE);String id=r.optString("event"),visit=r.optString("visit"),callback=r.optString("callback");
@@ -312,16 +324,21 @@ public final class Home extends Activity {
     private void startCall(){
         if(!connected||!visible||VoiceService.active())return;
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestedAnswer=ringingId;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},12);return;
         }
         Watch.dismissIncoming(this);incoming=false;
-        VoiceService.start(this,link.replace("/link18/#","/link18/care/#"));update();
+        VoiceService.start(this,link.replace("/link18/#","/link18/care/#"),ringingId);update();
     }
     @Override public void onRequestPermissionsResult(int id,String[] p,int[] r){
         super.onRequestPermissionsResult(id,p,r);
         if(r.length==0||r[0]!=PackageManager.PERMISSION_GRANTED){
             Toast.makeText(this,id==12?"未获麦克风权限，未开始通话":"未获通知权限，未开启接收",Toast.LENGTH_LONG).show();return;
         }
-        main.postDelayed(()->{if(!visible||!connected)return;if(id==11)listen();else if(id==12)startCall();},350);
+        main.postDelayed(()->{
+            if(!visible||!connected)return;
+            if(id==11)listen();
+            else if(id==12&&ringingId.equals(requestedAnswer))startCall();
+        },350);
     }
 }

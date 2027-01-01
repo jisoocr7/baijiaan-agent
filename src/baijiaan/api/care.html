@@ -129,6 +129,7 @@ $('join').onclick=async()=>{
   ws.onmessage=e=>{
    if(ws!==socket)return;
    if(e.data==='waiting')$('voiceStatus').textContent='正在呼叫，等待对方接听';
+   else if(e.data==='declined')stop('对方已拒接');
    else if(e.data==='ended')stop('对方已挂断');
    else if(e.data==='live'){live=true;clearTimeout(deadline);$('voiceStatus').textContent='语音已接通'}
    else if(live&&e.data instanceof ArrayBuffer){

@@ -55,6 +55,12 @@ public final class WatchPlanTest {
         p.board(help,"button",4,true,3,false,false,true);
         assert p.update(help)==SHOW && p.priority()==HELP;
         assert p.update(help)==KEEP;
+        WatchPlan next=new WatchPlan();
+        assert next.update(row(next,"board-1",4,"",true,true))==KEEP;
+        // New board snapshot no longer carries the previous SOS receipt.
+        assert next.update(row(next,"board-1",4,"",true,false))==KEEP;
+        assert next.update(row(next,"board-2",4,"",true,false))==SHOW;
+        assert next.update(row(next,"board-1",4,"urgent",true,true))==SHOW;
         System.out.println("PASS session bound, SOS, escalation, grace, receipts, source, freshness, fault, voice ID, call dismissal");
     }
 }

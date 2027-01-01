@@ -36,13 +36,13 @@ public final class VoiceService extends Service {
     }
 
     // All UI and service commands run on the main thread. The tag also guards stale notification actions.
-    static void start(Activity activity, String link) {
+    static void start(Activity activity, String link, String answer) {
         if (active()) return;
         if (!VoicePeer.valid(link)) { status = "请使用有效家庭邀请"; return; }
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             status = "请先允许使用麦克风"; return;
         }
-        Call call = current = new Call(link);
+        Call call = current = new Call(link,answer);
         status = "正在建立语音连接";
         try {
             activity.startForegroundService(new Intent(activity, VoiceService.class)
@@ -104,7 +104,8 @@ public final class VoiceService extends Service {
         private PowerManager.WakeLock awake;
         private long started;
 
-        Call(String link) { this.link = link; }
+        final String answer;
+        Call(String link, String answer) { this.link = link; this.answer=answer; }
 
         Notification notification() {
             int immutable = PendingIntent.FLAG_IMMUTABLE;
@@ -135,7 +136,7 @@ public final class VoiceService extends Service {
                 awake = owner.getSystemService(PowerManager.class)
                         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "baijiaan:voice");
                 awake.acquire(305000);
-                peer.open(Net.client(), link);
+                peer.open(Net.client(), link,answer);
                 MAIN.postDelayed(pulse, 1000);
             } catch (RuntimeException e) {
                 stop("语音未启动，请检查网络和麦克风权限");

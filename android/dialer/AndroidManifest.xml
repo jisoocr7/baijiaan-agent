@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.baijiaan.dialer.lab" android:versionCode="6" android:versionName="3.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.baijiaan.dialer.lab" android:versionCode="7" android:versionName="3.2">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -14,6 +14,7 @@
   <application android:label="百家安" android:icon="@drawable/mark" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
     <service android:name="cn.baijiaan.dialer.VoiceService" android:foregroundServiceType="microphone" android:exported="false"/>
     <service android:name="cn.baijiaan.dialer.Watch" android:foregroundServiceType="dataSync" android:exported="false"/>
+    <activity android:name="cn.baijiaan.dialer.Answer" android:exported="false" android:theme="@android:style/Theme.NoDisplay"/>
     <activity android:name="cn.baijiaan.dialer.Home" android:launchMode="singleTask" android:exported="true" android:screenOrientation="portrait">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

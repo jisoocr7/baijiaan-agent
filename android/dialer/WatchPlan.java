@@ -35,6 +35,7 @@ final class WatchPlan {
     }
     // Read receipts acknowledge a board event, not a subsequent escalation or helper report.
     void incident(Frame frame,String event,int kind,String visit,boolean due,boolean read){
+        if(read&&(kind==4||kind==5))announced.add(event+"/"+(kind==4?HELP:CHECK));
         if("urgent".equals(visit))frame.add(event,URGENT,announced);
         else if("safe".equals(visit))frame.add(event,REPORT,announced);
         else if(!read && (kind==4||kind==5&&due))frame.add(event,kind==4?HELP:CHECK,announced);

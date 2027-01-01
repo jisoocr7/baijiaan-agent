@@ -30,12 +30,15 @@ final class VoicePeer extends WebSocketListener {
     }
 
     synchronized void open(OkHttpClient client, String link) {
+        open(client,link,"");
+    }
+    synchronized void open(OkHttpClient client, String link,String answer) {
         if (socket != null || ended || !valid(link)) throw new IllegalArgumentException();
         int split = link.indexOf('#');
-        Request request = new Request.Builder()
-                .url(link.substring(0, split) + "voice").build();
+        Request.Builder request = new Request.Builder().url(link.substring(0, split) + "voice");
+        if(!answer.isEmpty())request.header("X-Family-Answer",answer);
         authorization = "Bearer " + link.substring(split + 1);
-        socket = client.newWebSocket(request, this);
+        socket = client.newWebSocket(request.build(), this);
     }
 
     @Override public synchronized void onOpen(WebSocket ws, Response response) {
@@ -51,7 +54,8 @@ final class VoicePeer extends WebSocketListener {
         else if ("live".equals(kind) && !connected) {
             connected = true;
             listener.connected();
-        } else if ("ended".equals(kind)) finish("对方已挂断");
+        } else if ("declined".equals(kind)) finish("对方已拒接");
+        else if ("ended".equals(kind)) finish("对方已挂断");
         else finish("语音状态异常");
     }
 

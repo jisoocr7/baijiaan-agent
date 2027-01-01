@@ -35,6 +35,11 @@ class Policy(BaseModel):
     visit: int = Field(default=900, ge=60, le=3600)
 
 
+class Decline(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    call: str = Field(pattern="^[0-9a-f]{24}$")
+
+
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     event: str = Field(min_length=1, max_length=80)
@@ -442,6 +447,10 @@ class Care:
                 await ws.close(1008)
                 return
             other = "elder" if role == "reader" else "reader"
+            expected = ws.headers.get("x-family-answer")
+            if expected is not None and expected != self.ringing.get(other):
+                await ws.close(1008)
+                return
             self.peers[role] = ws
             peer = self.peers.get(other)
             if peer:
@@ -456,7 +465,9 @@ class Care:
             while time.monotonic() - start < 300:
                 data = await asyncio.wait_for(ws.receive_bytes(), 5)
                 now = time.monotonic()
-                if self.peers.get(role) is not ws or (not peer and now - start >= 45):
+                if self.peers.get(role) is not ws or (
+                    role in self.ringing and now - start >= 45
+                ):
                     break
                 if now - window >= 1:
                     window, frames = now, 0
@@ -617,6 +628,21 @@ class Care:
                     if not outcome.get("ok"):
                         raise HTTPException(409)
             return await asyncio.to_thread(self.act, role, item)
+
+        @router.post("/decline")
+        async def decline(request: Request, item: Decline):
+            role = auth(request)
+            if role not in ("reader", "elder") or self.ringing.get(role):
+                raise HTTPException(403)
+            other = "elder" if role == "reader" else "reader"
+            if self.ringing.get(other) != item.call or other not in self.peers:
+                raise HTTPException(409)
+            self.ringing.pop(other)
+            peer = self.peers.pop(other)
+            with suppress(RuntimeError, WebSocketDisconnect, TimeoutError):
+                await asyncio.wait_for(peer.send_text("declined"), 2)
+                await peer.close()
+            return {"ok": True}
 
         @router.websocket("/updates")
         async def updates(ws: WebSocket):

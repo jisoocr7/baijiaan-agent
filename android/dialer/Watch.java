@@ -14,8 +14,21 @@ public final class Watch extends Service {
     private static final int SYNC=10, EVENT=11, EXPIRED=12, INCOMING=13;
     static volatile String status="未开启接收";
     private static volatile Watch current;
+    private String incomingId="", familyLink;
+    static boolean ringing(String id){return current!=null&&!id.isEmpty()&&id.equals(current.incomingId);}
     static boolean active(){return current!=null;}
-    static void dismissIncoming(Context c){c.getSystemService(NotificationManager.class).cancel(INCOMING);}
+    static void dismissIncoming(Context c){
+        if(current!=null)current.restoreStatus();
+        else c.getSystemService(NotificationManager.class).cancel(INCOMING);
+    }
+    private boolean showingCall;
+    private void restoreStatus(){
+        if(showingCall){
+            showingCall=false;
+            startForeground(SYNC,message(status,SYNC));
+        }
+        manager.cancel(INCOMING);
+    }
 
     private final ScheduledExecutorService pool=Executors.newSingleThreadScheduledExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -36,7 +49,8 @@ public final class Watch extends Service {
         manager=getSystemService(NotificationManager.class);
         Notice.channels(this);
     }
-    private Notification message(String content,int kind){
+    private Notification message(String content,int kind){return message(content,kind,true);}
+    private Notification message(String content,int kind,boolean callStyle){
         boolean ongoing=kind==SYNC,call=kind==INCOMING;
         String channel=ongoing?Notice.SYNC:call?Notice.CALL:Notice.ALERT;
         String title=ongoing?"百家安 · 正在接收":call?"百家安 · 语音来电":"百家安 · 家庭提醒";
@@ -47,7 +61,7 @@ public final class Watch extends Service {
                 .setContentTitle(title).setContentText(content)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(ongoing).setAutoCancel(!ongoing).setContentIntent(open);
-        if(ongoing)b.setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"停止接收",
+        if(ongoing)b.setGroup("connection").setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"停止接收",
                 PendingIntent.getService(this,1,new Intent(this,Watch.class).setAction("stop"),
                         PendingIntent.FLAG_IMMUTABLE)).build());
         else{
@@ -56,18 +70,47 @@ public final class Watch extends Service {
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle("百家安").setContentText(call?"语音来电，解锁后接听":"收到提醒，解锁后查看")
                     .setContentIntent(open).build());
-            if(call)b.setTimeoutAfter(45000).addAction(new Notification.Action.Builder(null,"打开接听",open).build());
+            if(!call)b.setGroup("care");
+            if(call){
+                b.setTimeoutAfter(45000).setGroup("family.voice");
+                if(callStyle&&Build.VERSION.SDK_INT>=31&&incomingId.matches("[a-f0-9]{24}")){
+                    Intent answer=new Intent(this,Answer.class).setAction("answer."+incomingId).putExtra("invitation",incomingId);
+                    Intent decline=new Intent(this,Watch.class).setAction("decline."+incomingId).putExtra("invitation",incomingId);
+                    PendingIntent accept=PendingIntent.getActivity(this,13,answer,PendingIntent.FLAG_IMMUTABLE);
+                    PendingIntent reject=PendingIntent.getService(this,14,decline,PendingIntent.FLAG_IMMUTABLE);
+                    Person who=new Person.Builder().setName("家人").setImportant(true).build();
+                    b.setStyle(Notification.CallStyle.forIncomingCall(who,reject,accept))
+                     .setOngoing(true).setAutoCancel(false);
+                    Notification n=b.build();
+                    n.flags|=Notification.FLAG_INSISTENT;
+                    return n;
+                }
+                b.addAction(new Notification.Action.Builder(null,"打开接听",open).build());
+            }
         }
         return b.build();
     }
     @Override public void onTimeout(int startId,int type){finish("系统已停止后台接收，请重新开启");}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i==null||"stop".equals(i.getAction())){finish("已停止接收");return START_NOT_STICKY;}
+        if(i.getAction()!=null&&i.getAction().startsWith("decline.")){
+            String target=i.getStringExtra("invitation");
+            if(current!=this){stopSelf();return START_NOT_STICKY;}
+            if(target!=null&&ringing(target)&&!VoiceService.active()){
+                incomingId="";dismissIncoming(this);
+                pool.execute(()->{
+                    try{Net.request(familyLink,"care/decline",new JSONObject().put("call",target));}
+                    catch(Exception e){main.post(()->{if(valid())connection("拒接回执未确认，请打开应用查看");});}
+                });
+            }
+            return START_NOT_STICKY;
+        }
         if(current==this)return START_NOT_STICKY;
         try{
             status="正在连接，30 分钟后自动停止";
             startForeground(SYNC,message(status,SYNC));
-            feed=new WatchFeed(Net.client(),i.getStringExtra("link"));
+            familyLink=Net.normalize(i.getStringExtra("link"),getPackageName().endsWith(".isolated"));
+            feed=new WatchFeed(Net.client(),familyLink);
             manager.cancel(EXPIRED);
             manager.cancel(EVENT);
             dismissIncoming(this);
@@ -94,13 +137,21 @@ public final class Watch extends Service {
     }
     private void connection(String text){
         status=text;
-        if(!previous.equals(text)){
+        if(!showingCall&&!previous.equals(text)){
             manager.notify(SYNC,message(text,SYNC));
             previous=text;
         }
     }
     private void signal(String text,int kind){
-        manager.notify(kind,message(text,kind));
+        if(kind==INCOMING){
+            try{
+                startForeground(INCOMING,message(text,kind));
+                showingCall=true;
+            }catch(IllegalArgumentException|SecurityException notSupported){
+                trace("standard-call-fallback");
+                manager.notify(kind,message(text,kind,false));
+            }
+        }else manager.notify(kind,message(text,kind));
         PowerManager power=getSystemService(PowerManager.class);
         trace("posted-"+kind);
         if(getPackageName().endsWith(".isolated")){
@@ -160,8 +211,10 @@ public final class Watch extends Service {
             if(pushed){stats.begin(SystemClock.elapsedRealtime());trace("push");}
             if(care!=null){
                 int action=plan.call(care.getBoolean("incoming"),care.optString("incoming_id",""),VoiceService.active());
-                if(action==WatchPlan.SHOW)signal("轻触打开百家安，确认后接听",INCOMING);
-                else if(action==WatchPlan.CLEAR)dismissIncoming(this);
+                if(action==WatchPlan.SHOW){
+                    incomingId=care.optString("incoming_id","");
+                    signal("家人正在呼叫你",INCOMING);
+                }else if(action==WatchPlan.CLEAR){incomingId="";dismissIncoming(this);}
             }
             boolean elder=care!=null&&"elder".equals(care.getString("role"));
             if(!elder){
@@ -181,6 +234,7 @@ public final class Watch extends Service {
         if(!valid())return;
         if(++failures>=2){
             connection("连接中断，正在重试，请直接联系");
+            incomingId="";plan.call(false,"",false);
             dismissIncoming(this);
         }
         report();
@@ -197,9 +251,11 @@ public final class Watch extends Service {
         if(feed!=null)feed.stop();
         pool.shutdownNow();
         if(wake!=null&&wake.isHeld())wake.release();
-        dismissIncoming(this);
-        manager.cancel(EVENT);
         stopForeground(STOP_FOREGROUND_REMOVE);
+        showingCall=false;
+        manager.cancel(INCOMING);
+        manager.cancel(EVENT);
+        manager.cancel(SYNC);
     }
     @Override public void onDestroy(){
         if(current==this)status="已停止接收";
