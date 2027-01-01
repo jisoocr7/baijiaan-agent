@@ -1,4 +1,4 @@
-"""Opt-in, single-family short-lived test channel. Never accepts media."""
+"""Opt-in RC18 status channel. Audio is confined to the separate care extension."""
 import hashlib
 import json
 import sqlite3
@@ -14,6 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field
 class Seen(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     id: int = Field(ge=0, le=4294967295)
+
+
+class Receipt(Seen):
+    s: Literal[4, 5] | None = None
 
 
 class Update(Seen):
@@ -62,10 +66,16 @@ def family_router(directory: Path, hub=None) -> APIRouter:
                     raise HTTPException(409)
                 if d["s"] in (3, 5, 6) and item.s not in (d["s"], 4):
                     raise HTTPException(409)
+                if d["s"] in (3, 5, 6) and item.s == 4:
+                    # An old read receipt is not a confirmation of the new SOS.
+                    d.update(got=0, board=0, first=now, escalated=True)
+                echo = item.got if not d.get("escalated") or d["got"] else 0
                 d.update(s=item.s, src=item.src, fresh=item.fresh, live=item.live, last=now,
-                         board=max(d["board"], item.got), got=max(d["got"], item.got))
+                         board=max(d["board"], echo), got=max(d["got"], echo))
             if seen is not None:
-                if seen != d.get("id") or d.get("s") not in (4, 5):
+                if (seen.id != d.get("id") or d.get("s") not in (4, 5)
+                        or (seen.s is not None and seen.s != d["s"])
+                        or (d.get("escalated") and seen.s is None)):
                     raise HTTPException(409, "refresh")
                 d["got"] = 1
             if item or seen is not None:
@@ -76,6 +86,7 @@ def family_router(directory: Path, hub=None) -> APIRouter:
         if not d:
             return {"online": False, "s": -1}
         d.pop("retired", None)
+        d.pop("escalated", None)
         d["online"] = bool(d.pop("live") and now-d["last"] <= 19)
         d["age"] = max(0, now-d.pop("first"))
         return d
@@ -99,8 +110,8 @@ def family_router(directory: Path, hub=None) -> APIRouter:
         return JSONResponse(store(authorize(request, "reader")), headers=headers)
 
     @router.post("/seen")
-    def confirm(request: Request, item: Seen):
-        return JSONResponse(store(authorize(request, "reader"), seen=item.id), headers=headers)
+    def confirm(request: Request, item: Receipt):
+        return JSONResponse(store(authorize(request, "reader"), seen=item), headers=headers)
 
     config = directory / "care.json"
     if config.is_file():

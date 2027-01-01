@@ -28,7 +28,7 @@ def env(tmp_path):
         return {"Authorization": "Bearer " + keys[role]}
 
     sessions = {
-        hashlib.sha256(key.encode()).hexdigest(): [role, 11, time.time() + 600]
+        hashlib.sha256(key.encode()).hexdigest(): [role, 11, time.time() + 3600]
         for role, key in keys.items()
     }
     (tmp_path / "sessions.json").write_text(json.dumps(sessions))
@@ -344,3 +344,29 @@ def test_full_app_side_by_side(tmp_path, monkeypatch):
             c.post("seen", headers=header("reader"), json={"id": 77}).status_code == 200
         )
         assert c.post("send", headers=header("device"), json=payload).text == "1\n"
+
+
+def test_new_help_requires_new_confirmation(env):
+    e = env
+
+    def seen(**extra):
+        return e.c.post("seen", headers=e.auth("reader"), json={"id": 123, **extra})
+
+    assert e.send(5).text == "0\n"
+    assert seen().status_code == 200
+    assert e.send(5, got=1).text == "1\n"
+    e.care.tick()
+    e.clock[0] += 1900
+    # Old packets can echo an earlier read receipt while the new SOS arrives.
+    assert e.send(4, got=1).text == "0\n"
+    assert e.send(4, got=1).text == "0\n"
+    e.care.tick()
+    assert e.sent == ["help"]
+    assert seen().status_code == 409
+    assert seen(s=5).status_code == 409
+    reply = seen(s=4).json()
+    assert reply["got"] == 1 and reply["board"] == 0
+    assert e.send(4, got=1).text == "1\n"
+    assert e.c.get("state", headers=e.auth("reader")).json()["board"] == 1
+    e.care.tick()
+    assert e.sent == ["help"]

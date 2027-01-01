@@ -41,7 +41,7 @@ async function refresh(ack=false){
  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),4600);
  try{
   if(!/^[a-f0-9]{48}$/.test(auth)){show(null,'请从邀请链接进入');return}
-  const r=await fetch(ack?'seen':'state',{method:ack?'POST':'GET',headers:{Authorization:'Bearer '+auth,...(ack?{'Content-Type':'application/json'}:{})},body:ack?JSON.stringify({id:last.id}):undefined,cache:'no-store',signal:ctl.signal});
+  const r=await fetch(ack?'seen':'state',{method:ack?'POST':'GET',headers:{Authorization:'Bearer '+auth,...(ack?{'Content-Type':'application/json'}:{})},body:ack?JSON.stringify({id:last.id,s:last.s}):undefined,cache:'no-store',signal:ctl.signal});
   if(seq!==version)return;
   if([401,403].includes(r.status)){last=null;show(null,'邀请已过期或无效');return}
   if(!r.ok)throw Error();

@@ -97,7 +97,7 @@ async function act(path,body){
  try{await api(path,body)}catch(e){alert(e.message)}
  finally{busy=false;refresh()}
 }
-$('ack').onclick=()=>act('../seen',{id:current.id});
+$('ack').onclick=()=>act('../seen',{id:current.id,s:current.s});
 let socket=null,ctx,mic,node,input,deadline,live=false,next=0;
 function stop(t){
  const old=socket;socket=null;live=false;clearTimeout(deadline);old?.close();
