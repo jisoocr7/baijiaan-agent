@@ -212,6 +212,38 @@ def test_https_isolation_and_voice(env):
             assert new["incoming"] and new["incoming_id"] != ringing["incoming_id"]
 
 
+def test_live_updates_are_scoped_and_include_urgent_and_voice(env):
+    e = env
+    (e.tmp_path / "care.json").write_text(Policy(room=11).model_dump_json())
+    app = FastAPI()
+    app.include_router(family_router(e.tmp_path))
+    url = "wss://testserver/link18/care/"
+    with TestClient(app, base_url="https://testserver/link18/care/") as c:
+        with c.websocket_connect(url + "updates") as denied:
+            denied.send_text(e.auth("helper")["Authorization"])
+            assert denied.receive()["type"] == "websocket.close"
+        with c.websocket_connect(url + "updates") as channel:
+            channel.send_text(e.auth("reader")["Authorization"])
+            assert channel.receive_json()["care"]["cases"] == []
+            e.send()
+            e.care.tick()
+            for _ in range(4):
+                update = channel.receive_json()
+                if update["care"]["cases"]:
+                    break
+            assert update["care"]["cases"][0]["kind"] == 4
+            assert update["board"]["s"] == 4
+            assert "retired" not in update["board"]
+            with c.websocket_connect(url + "voice") as caller:
+                caller.send_text(e.auth("elder")["Authorization"])
+                assert caller.receive_text() == "waiting"
+                assert channel.receive_json()["care"]["incoming"]
+        with c.websocket_connect(url + "updates") as elder:
+            elder.send_text(e.auth("elder")["Authorization"])
+            frame = elder.receive_json()
+            assert frame["care"]["cases"] == [] and frame["board"] is None
+
+
 def test_stale_board_and_failed_dial(env):
     e = env
     e.send(5)

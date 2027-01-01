@@ -60,7 +60,7 @@ final class WatchFeed {
         int state=board.getInt("s");
         String raw="board-"+board.optLong("id",-1);
         boolean read=board.optInt("got")==1;
-        plan.board(frame,raw,state,online&&board.optLong("age",0)<=1800,
+        plan.board(frame,raw,state,online&&board.optBoolean("recent",board.optLong("age",0)<=1800),
                 board.optInt("src"),board.optInt("fresh")==1,read,care==null);
         if(care==null)return frame;
         JSONArray rows=care.getJSONArray("cases");

@@ -374,6 +374,60 @@ class Care:
                 raise HTTPException(403)
         return {"ok": True}
 
+    def notice_snapshot(self, auth):
+        role = self.authenticate(auth)
+        if role not in ("reader", "elder"):
+            raise HTTPException(403)
+        care = self.view(role)
+        board = None
+        if role == "reader":
+            d = self.snapshot()
+            now = int(self.clock())
+            board = {k: d.get(k, 0) for k in ("id", "got", "fresh", "src")}
+            board.update(
+                s=d.get("s", -1),
+                online=bool(d.get("live") and now - d.get("last", 0) <= 19),
+                recent=0 <= now - d.get("first", 0) <= 1800,
+            )
+            care["cases"] = [
+                {k: row[k] for k in ("event", "kind", "visit", "notifications")}
+                for row in care["cases"]
+            ]
+        return {"care": care, "board": board}
+
+    def add_incoming(self, data):
+        other = "reader" if data["role"] == "elder" else "elder"
+        data["incoming_id"] = self.ringing.get(other, "")
+        data["incoming"] = bool(data["incoming_id"])
+
+    async def updates(self, ws):
+        if ws.scope["scheme"] != "wss":
+            await ws.close(1008)
+            return
+        await ws.accept()
+        try:
+            auth = await asyncio.wait_for(ws.receive_text(), 5)
+            previous, sent = None, 0.0
+            while True:
+                frame = await asyncio.to_thread(self.notice_snapshot, auth)
+                self.add_incoming(frame["care"])
+                if previous != frame or time.monotonic() - sent >= 10:
+                    await asyncio.wait_for(ws.send_json(frame), 3)
+                    previous, sent = frame, time.monotonic()
+                try:
+                    msg = await asyncio.wait_for(ws.receive(), 0.75)
+                except TimeoutError:
+                    continue
+                if msg["type"] != "websocket.disconnect":
+                    await ws.close(1008)
+                return
+        except HTTPException:
+            await ws.close(1008)
+        except (WebSocketDisconnect, RuntimeError):
+            return
+        except (TimeoutError, ValueError, OSError, sqlite3.Error, KeyError):
+            await ws.close(1011)
+
     async def voice(self, ws):
         # Only the two consenting peers can exchange live PCM. No buffering on disk.
         if ws.scope["scheme"] != "wss":
@@ -491,9 +545,7 @@ class Care:
                 )
             data = await asyncio.to_thread(self.view, role)
             if role in ("elder", "reader"):
-                other = "reader" if role == "elder" else "elder"
-                data["incoming_id"] = self.ringing.get(other, "")
-                data["incoming"] = bool(data["incoming_id"])
+                self.add_incoming(data)
             return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
         @router.post("/answer")
@@ -565,6 +617,10 @@ class Care:
                     if not outcome.get("ok"):
                         raise HTTPException(409)
             return await asyncio.to_thread(self.act, role, item)
+
+        @router.websocket("/updates")
+        async def updates(ws: WebSocket):
+            await self.updates(ws)
 
         @router.websocket("/voice")
         async def voice(ws: WebSocket):

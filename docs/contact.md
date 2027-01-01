@@ -45,9 +45,9 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 网络发送和拨号任务记录在独立 SQLite 数据库。相同任务只能领取一次。发送状态不明确时保留待核实标记，避免自动重试造成重复联系。飞书平台接受消息后仍须在手机验收锁屏显示、振动和声音。收到危急求助应及时采取人工联络措施。
 
-小米直推需在[小米推送服务](https://dev.mi.com/xiaomihyperos/ability/mipush)申请应用和消息通道，并在对应包名的客户端集成 SDK、注册设备。服务端通过环境变量 `BJA_MI_SECRET`、`BJA_MI_REG_ID`、`BJA_MI_CHANNEL` 分别读取服务密钥、当前家属设备注册标识和通道 ID。换机或撤权时停用并更新绑定。推送只含通用提示，不带邀请、号码或事件详情。百家安 3.0 尚未集成该 SDK。接口接受、手机主动提醒、家属确认须分别核验。
+小米直推需在[小米推送服务](https://dev.mi.com/xiaomihyperos/ability/mipush)申请应用和消息通道，并在对应包名的客户端集成 SDK、注册设备。服务端通过环境变量 `BJA_MI_SECRET`、`BJA_MI_REG_ID`、`BJA_MI_CHANNEL` 分别读取服务密钥、当前家属设备注册标识和通道 ID。换机或撤权时停用并更新绑定。推送只含通用提示，不带邀请、号码或事件详情。百家安 3.1 尚未集成该 SDK。接口接受、手机主动提醒、家属确认须分别核验。
 
-## 百家安 3.0 安卓端
+## 百家安 3.1 安卓端
 
 使用 Android 8.0 及以上系统。应用使用 Android Keystore 保存加密的家庭邀请。家属可以回传已读、记录联系结果、请求亲友协助并核实平安。本人端仅显示家人语音和提醒。联络设置支持解除绑定，立即停止接收和通话。设备撤权还需在服务端删除会话授权。
 
@@ -62,13 +62,13 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 ### 提醒与使用范围
 
-接收服务由用户开启，在前台服务中每轮查询完成后等待两秒。只在该时段申请有时间上限的 CPU 唤醒锁，停止即释放。数据断连会重试，授权失效时停止。求助、来电使用独立通知类别。来电仅打开接听界面，麦克风在用户明确同意、双方接通后使用。深度休眠、系统限制、网络不足、进程结束等均可能中断提醒。USB 供电下的测试不能代替脱离电脑后的异地长时间验收。
+接收服务由用户开启，服务通过受信 WSS 连接 /link18/care/updates。服务器在家庭状态变化时推送当前快照，连接空闲时约每 10 秒发送一次状态。连接异常或 16 秒未收到更新时，客户端转入 HTTPS 补查，每轮完成后等待两秒，并尝试恢复实时连接。接收和通话服务仅在对应时段申请有时间上限的 CPU 唤醒锁，停止即释放。数据断连会重试，授权失效时停止。求助、来电使用独立通知类别。来电仅打开接听界面，麦克风在用户明确同意、双方接通后使用。深度休眠、系统限制、网络不足、进程结束等均可能中断提醒。USB 供电下的测试不能代替脱离电脑后的异地长时间验收。
 
 不设置 BJA_USB_CERT 时构建使用普通受信 HTTPS 邀请的版本，沿用原实验包名，安装会升级同签名旧版。隔离验收勿安装该变体。
 
 ## 备用安卓手机（独立旧版拨号工具）
 
-百家安 3.0 不申请直接拨号权限。以下步骤仅适用于保留的旧版拨号工具。
+百家安 3.1 不申请直接拨号权限。以下步骤仅适用于保留的旧版拨号工具。
 
 拨打普通手机号码需要可通话的 SIM 卡和默认通话卡设置。电话权限只用于主动授权的试拨及任务。先输入已同意测试的接听号码，在“本机自动试拨”中二次核对，确认后五秒发起真实电话。退到后台取消。通话计入手机套餐。以被叫手机响铃、实际接听、双向听见声音为验收标准。
 
@@ -82,6 +82,6 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 ## 构建及回归
 
-设置 JAVA_HOME、ANDROID_SDK_ROOT、BJA_SIGN_STORE 和 BJA_SIGN_PASS，使用 JDK、Android API 35 与 Build Tools 35.0.0。签名材料存放在仓库外。运行 `python android/build.py ../BaiJiaAn-3.0.apk`，将生成签名并验签的安装包。目标系统 Android 8.0 及以上。
+设置 JAVA_HOME、ANDROID_SDK_ROOT、BJA_SIGN_STORE 和 BJA_SIGN_PASS，使用 JDK、Android API 35 与 Build Tools 35.0.0。签名材料存放在仓库外。运行 `python android/build.py ../BaiJiaAn-3.1.apk`，将生成签名并验签的安装包。目标系统 Android 8.0 及以上。
 
 在隔离仓库运行 `uv run python -m pytest tests/test_contact.py tests/test_remote_family.py`。回归覆盖真实应用路由、角色权限、过期邀请、并发领取、故障降级、回拨、邻居反馈、双向音频帧、设备回执和晨间工作流。板端逻辑另按 [硬件说明](../hardware/rc18/README.md) 编译验证。

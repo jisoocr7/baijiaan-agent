@@ -24,7 +24,7 @@ public final class Home extends Activity {
         PAPER=0xfff6f6fb, WHITE=Color.WHITE, RED=0xffac3937, ALERT=0xffffeee4, JADE=0xff16655b;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private String link="", role="", caption="", lastCases="", previous="";
+    private String link="", role="", lastCases="";
     private boolean usb, visible, loading, sending, incoming, connected;
     private long next, liveSince;
     private int generation;
@@ -76,7 +76,7 @@ public final class Home extends Activity {
     }
     private void settings(){
         String diagnostic=Notice.settings(this)+"\n"+Notice.prefs(this).getString("window","暂无接收记录");
-        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.0")
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.1")
             .setMessage(diagnostic+"\n\n接收期间会增加耗电，系统休眠或网络中断可能延迟提醒。")
             .setPositiveButton("通知设置",(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -90,7 +90,7 @@ public final class Home extends Activity {
         stopService(new Intent(this,Watch.class));VoiceService.hangup(this);
         getSystemService(NotificationManager.class).cancelAll();
         Binding.clear(this);Notice.prefs(this).edit().remove("window").apply();
-        link=role=lastCases=previous=caption="";board=null;follow.removeAllViews();
+        link=role=lastCases="";board=null;follow.removeAllViews();
         VoiceService.status="";code.setText("");warn("");reset();
     }
     private void layout(){
@@ -144,7 +144,7 @@ public final class Home extends Activity {
         show(ack,false);badge.setText(usb?"USB  ·  隔离测试":"百家安  ·  家庭联络");
         hero.setBackground(shape(0xffeae7ff,24));
         title.setText(bound?"正在同步":"和家人保持联系");
-        info.setText(bound?"正在获取家庭状态":"接收提醒，随时和家人说说话。");
+        info.setText(bound?"正在获取家庭状态":"接收提醒，联系家人。");
         hint.setText(bound?"双方接听后才传送语音，单次最多 5 分钟。":"");
         connect.setEnabled(true);next=0;update();
     }
@@ -246,7 +246,7 @@ public final class Home extends Activity {
         if(urgent)heading="请尽快联系家人";
         title.setText(reader?heading:"小安在这里");
         String note=!online?"当前没有实时数据":d.optInt("board")==1?"小安已收到回执":seen?"家人已读":"设备在线";
-        if(!online&&state==4)note="上次记录有求助，请核实";
+        if(!online&&state==4)note=urgent?"上次记录有求助，请核实":"上次求助已读";
         info.setText(reader?note:"想念家人时，点下方按钮通话。");
         hero.setBackground(shape(urgent?ALERT:0xffeae7ff,24));title.setTextColor(urgent?RED:INK);
         show(ack,reader&&(state==4||state==5)&&!seen);

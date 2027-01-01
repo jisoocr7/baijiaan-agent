@@ -15,8 +15,8 @@ final class WatchStats {
         successes++;
     }
     String summary() {
-        return "本轮查询 "+attempts+" 次，成功 "+successes+" 次"+
-            "\n最长查询间隔 "+Timing.seconds(longest)+
+        return "本轮同步 "+attempts+" 次，成功 "+successes+" 次"+
+            "\n最长同步间隔 "+Timing.seconds(longest)+
             "\n两次成功间隔最长 "+Timing.seconds(longestSuccess);
     }
 }
