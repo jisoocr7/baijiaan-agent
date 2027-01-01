@@ -192,14 +192,24 @@ def test_https_isolation_and_voice(env):
         with c.websocket_connect(url) as x:
             x.send_text(e.auth("elder")["Authorization"])
             assert x.receive_text() == "waiting"
-            assert c.get("state", headers=e.auth("reader")).json()["incoming"]
+            ringing = c.get("state", headers=e.auth("reader")).json()
+            assert ringing["incoming"] and ringing["incoming_id"]
+            assert ringing == c.get("state", headers=e.auth("reader")).json()
             with c.websocket_connect(url) as y:
                 y.send_text(e.auth("reader")["Authorization"])
                 assert x.receive_text() == y.receive_text() == "live"
+                assert not c.get("state", headers=e.auth("elder")).json()["incoming"]
+                assert not c.get("state", headers=e.auth("reader")).json()["incoming"]
                 for a, b in [(x, y), (y, x)]:
                     data = secrets.token_bytes(2048)
                     a.send_bytes(data)
                     assert b.receive_bytes() == data
+            assert x.receive_text() == "ended"
+        with c.websocket_connect(url) as z:
+            z.send_text(e.auth("elder")["Authorization"])
+            assert z.receive_text() == "waiting"
+            new = c.get("state", headers=e.auth("reader")).json()
+            assert new["incoming"] and new["incoming_id"] != ringing["incoming_id"]
 
 
 def test_stale_board_and_failed_dial(env):

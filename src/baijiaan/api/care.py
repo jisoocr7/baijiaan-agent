@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import secrets
 import sqlite3
 import time
 from contextlib import closing
@@ -62,6 +63,7 @@ class Care:
         )
         self.path = directory / "care.sqlite3"
         self.peers = {}
+        self.ringing = {}
         self.hub = None
         with closing(self.db()) as db:
             db.executescript("""
@@ -388,6 +390,10 @@ class Care:
             other = "elder" if role == "reader" else "reader"
             self.peers[role] = ws
             peer = self.peers.get(other)
+            if peer:
+                self.ringing.clear()
+            else:
+                self.ringing[role] = secrets.token_hex(12)
             await ws.send_text("live" if peer else "waiting")
             if peer:
                 await peer.send_text("live")
@@ -396,6 +402,8 @@ class Care:
             while time.monotonic() - start < 300:
                 data = await asyncio.wait_for(ws.receive_bytes(), 5)
                 now = time.monotonic()
+                if self.peers.get(role) is not ws or (not peer and now - start >= 45):
+                    break
                 if now - window >= 1:
                     window, frames = now, 0
                     if self.authenticate(auth) != role:
@@ -417,10 +425,12 @@ class Care:
         finally:
             if self.peers.get(role) is ws:
                 self.peers.pop(role)
-                peer = self.peers.get(other)
+                self.ringing.pop(role, None)
+                peer = self.peers.pop(other, None)
                 if peer:
                     try:
                         await peer.send_text("ended")
+                        await peer.close()
                     except RuntimeError:
                         pass
             try:
@@ -481,9 +491,9 @@ class Care:
                 )
             data = await asyncio.to_thread(self.view, role)
             if role in ("elder", "reader"):
-                data["incoming"] = (
-                    "reader" if role == "elder" else "elder"
-                ) in self.peers
+                other = "reader" if role == "elder" else "elder"
+                data["incoming_id"] = self.ringing.get(other, "")
+                data["incoming"] = bool(data["incoming_id"])
             return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
         @router.post("/answer")

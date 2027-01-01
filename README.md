@@ -193,6 +193,8 @@ baijiaan-agent/
 | 组件名称 | 版本 | 来源仓库 | 开源协议 | 在本项目中的具体用途 |
 |---|---|---|---|---|
 | **openJiuwen (`openjiuwen`)** | `0.1.21` | https://github.com/openJiuwen-ai/agent-core | Apache-2.0 | 核心多智能体与确定性工作流底座（官方指定框架） |
+| OkHttp | 3.14.9 | https://github.com/square/okhttp | Apache-2.0 | 安卓端 HTTPS 联络和 WSS 双向语音 |
+| Okio | 1.17.2 | https://github.com/square/okio | Apache-2.0 | 安卓端语音字节流与网络缓冲 |
 | **FastAPI** | `0.165.1` | https://github.com/fastapi/fastapi | MIT | 后端 REST / WebSocket / `/mcp` 异步 Web 服务框架 |
 | **Uvicorn** | `0.55.0` | https://github.com/encode/uvicorn | BSD-3-Clause | ASGI 应用服务器 |
 | **Pydantic** | `2.14.4` | https://github.com/pydantic/pydantic | MIT | 强类型事件、告警与接口 Schema 校验 |
