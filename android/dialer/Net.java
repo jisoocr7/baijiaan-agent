@@ -11,6 +11,9 @@ final class Net {
         .connectTimeout(4,TimeUnit.SECONDS).readTimeout(5,TimeUnit.SECONDS)
         .writeTimeout(5,TimeUnit.SECONDS).pingInterval(3,TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
+    // Only safe reads may transparently reconnect after the server closes an idle socket.
+    private static final OkHttpClient READ=CLIENT.newBuilder().retryOnConnectionFailure(true)
+        .callTimeout(6,TimeUnit.SECONDS).build();
     static OkHttpClient client(){ return CLIENT; }
     static String normalize(String input,boolean usb){
         String s=input.trim();
@@ -28,7 +31,7 @@ final class Net {
         Request.Builder q=new Request.Builder().url(link.substring(0,sep)+path)
             .header("Authorization","Bearer "+link.substring(sep+1)).cacheControl(CacheControl.FORCE_NETWORK);
         if(data!=null)q.post(RequestBody.create(MediaType.parse("application/json"),data.toString()));
-        try(Response r=client().newCall(q.build()).execute()){
+        try(Response r=(data==null?READ:CLIENT).newCall(q.build()).execute()){
             if(!r.isSuccessful()||r.body()==null) throw new Problem(r.code());
             return new JSONObject(r.body().string());
         }

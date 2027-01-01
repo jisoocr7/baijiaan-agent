@@ -53,7 +53,7 @@ public final class Incoming extends Activity {
         if(!valid()){finish();return;}
         Watch.silence();
         KeyguardManager kg=getSystemService(KeyguardManager.class);
-        if(kg.isDeviceLocked()){
+        if(kg.isKeyguardLocked()||kg.isDeviceLocked()){
             if(waitingForUnlock)return;
             waitingForUnlock=true;
             kg.requestDismissKeyguard(this,new KeyguardManager.KeyguardDismissCallback(){

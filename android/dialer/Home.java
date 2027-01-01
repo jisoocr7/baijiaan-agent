@@ -29,6 +29,8 @@ public final class Home extends Activity {
     private String ringingId="",pendingAnswer="",requestedAnswer="";
     private long next, liveSince;
     private int generation;
+    private int readFailures;
+    private Watch.Summary partial;
     private JSONObject board;
     private LinearLayout stack, hero, pairing, phone, watch, follow, soundRow;
     private ScrollView scroll;
@@ -78,7 +80,7 @@ public final class Home extends Activity {
     }
     private void settings(){
         String diagnostic=Notice.settings(this)+"\n"+Notice.prefs(this).getString("window","暂无接收记录");
-        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.4")
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.5")
             .setMessage(diagnostic+"\n\n接收期间会增加耗电，系统休眠或网络中断可能延迟提醒。")
             .setPositiveButton("通知设置",(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -88,7 +90,7 @@ public final class Home extends Activity {
         dlg.show();
     }
     private void forget(){
-        generation++;loading=sending=false;incoming=connected=false;
+        generation++;loading=sending=false;incoming=connected=false;readFailures=0;partial=null;
         stopService(new Intent(this,Watch.class));VoiceService.hangup(this);
         getSystemService(NotificationManager.class).cancelAll();
         Binding.clear(this);Notice.prefs(this).edit().remove("window").apply();
@@ -138,7 +140,7 @@ public final class Home extends Activity {
         hang=button(phone,"挂断",RED,v->VoiceService.hangup(this));
         watch=card(stack,WHITE);label(watch,"锁屏提醒",20,INK,true);
         receive=label(watch,"",15,SUB,false);
-        label(watch,"求助和来电会响铃、振动，遵循静音与勿扰设置。",14,SUB,false);
+        label(watch,"求助显示通知卡片，来电可全屏接听。声振遵循系统设置。",14,SUB,false);
         receiveBtn=button(watch,"开启 30 分钟接收",TINT,v->listen());
         displayAccess=button(watch,"允许来电全屏显示",TINT,v->{
             if(Build.VERSION.SDK_INT>=34){
@@ -147,6 +149,20 @@ public final class Home extends Activity {
             }
         });
         show(displayAccess,false);
+        button(watch,"求助通知设置",TINT,v->{
+            try{startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName())
+                    .putExtra(Settings.EXTRA_CHANNEL_ID,Notice.ALERT));}
+            catch(RuntimeException e){settings();}
+        });
+        if("xiaomi".equalsIgnoreCase(Build.MANUFACTURER)){
+            button(watch,"小米来电显示权限",TINT,v->{
+                try{startActivity(new Intent("miui.intent.action.APP_PERM_EDITOR")
+                        .setPackage("com.miui.securitycenter").putExtra("extra_pkgname",getPackageName()));}
+                catch(RuntimeException e){settings();}
+            });
+            label(watch,"来电不亮屏时，检查「后台弹出界面」和「锁屏显示」。",14,SUB,false);
+        }
         follow=box(stack,false);
         hint=label(stack,"",14,SUB,false);
     }
@@ -180,6 +196,15 @@ public final class Home extends Activity {
     private final Runnable tick=new Runnable(){
         @Override public void run(){
             if(!visible)return;
+            if(readFailures>0&&!sending&&!link.isEmpty()){
+                Watch.Summary snapshot=Watch.freshSummary(link);
+                if(snapshot!=null&&snapshot!=partial)showSummary(snapshot);
+                else if(snapshot==null&&partial!=null){
+                    partial=null;
+                    unavailable("实时数据已过期，正在重新连接");
+                    next=0;
+                }
+            }
             if(!link.isEmpty()&&!loading&&!sending&&SystemClock.elapsedRealtime()>=next)fetch(link,false);
             update();main.postDelayed(this,400);
         }
@@ -217,7 +242,7 @@ public final class Home extends Activity {
             if(n==404)return "此服务尚未启用家庭联络";
         }
         if(e instanceof IllegalArgumentException)return usb?"请输入六位配对码":"请检查家庭邀请格式与角色";
-        return usb?"测试连接中断，请检查数据线和电脑服务":"暂时无法同步，请直接电话联系家人";
+        return usb?"暂时无法同步，请检查数据线和电脑服务":"暂时无法同步，请直接电话联系家人";
     }
     private void fetch(String value,boolean bind){
         loading=true;int g=generation;
@@ -236,15 +261,43 @@ public final class Home extends Activity {
                         reset();
                     }
                     loading=false;next=SystemClock.elapsedRealtime()+2200;
-                    if(!sending)render(who,s,d);
+                    if(!sending){readFailures=0;partial=null;render(who,s,d);}
                 });
-            }catch(Exception e){main.post(()->{if(g==generation)failed(message(e));});}
+            }catch(Exception e){main.post(()->{
+                if(g!=generation)return;
+                int status=e instanceof Net.Problem?((Net.Problem)e).code:0;
+                if(usb)android.util.Log.i("BJAUsb","read-failed "+e.getClass().getSimpleName()+" "+status);
+                if(bind||!(e instanceof java.io.IOException)||(status>=400&&status<500&&status!=429)){
+                    failed(message(e));return;
+                }
+                loading=false;
+                if(sending)return;
+                readFailures++;
+                next=SystemClock.elapsedRealtime()+(readFailures==1?800:3000);
+                Watch.Summary snapshot=Watch.freshSummary(link);
+                if(snapshot!=null)showSummary(snapshot);
+                else unavailable(readFailures==1?"家庭状态刷新中，请稍候":message(e));
+            });}
         });
     }
+    private void showSummary(Watch.Summary snapshot){
+        partial=snapshot;
+        render(snapshot.care.optString("role"),snapshot.care,snapshot.board);
+        if(usb)android.util.Log.i("BJAUsb","summary-active");
+    }
     private void failed(String m){
-        loading=false;next=SystemClock.elapsedRealtime()+4500;connect.setEnabled(true);warn(m);
+        partial=null;readFailures=0;
+        loading=false;next=SystemClock.elapsedRealtime()+4500;connect.setEnabled(true);
+        unavailable(m);
+    }
+    private void unavailable(String m){
+        warn(m);
         connected=incoming=false;show(ack,false);show(follow,false);
-        if(!link.isEmpty()){title.setText("连接待恢复");info.setText("上次状态暂无法核实");}
+        if(!link.isEmpty()){
+            if(title.getCurrentTextColor()!=RED)title.setText(readFailures==1?"正在同步":"连接待恢复");
+            else title.setText("上次有求助，请联系家人");
+            info.setText("上次状态暂无法核实");
+        }
         update();
     }
     private void render(String who,JSONObject s,JSONObject d){
@@ -273,7 +326,10 @@ public final class Home extends Activity {
         show(ack,reader&&(state==4||state==5)&&!seen);
         show(follow,reader);hint.setText(reader?"已读会回传小安。核实平安后再结束跟进。\n网络语音单次最多 5 分钟。":"网络语音单次最多 5 分钟。");
         String key=rows==null?"":rows.toString();
-        if(!key.equals(lastCases)){
+        if(partial!=null){
+            show(follow,false);
+            hint.setText("正在接收实时提醒。跟进详情暂时无法刷新，系统将自动重试。");
+        }else if(!key.equals(lastCases)){
             follow.removeAllViews();lastCases=key;
             if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null)incident(r);}
         }

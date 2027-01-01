@@ -18,6 +18,18 @@ public final class Watch extends Service {
     static void silence(){if(current!=null)current.attention.stop();}
     static boolean audible(){return current!=null&&current.attention.active();}
     private String incomingId="", familyLink;
+    // Read only on the main thread. Stream frames are summaries, never case details.
+    static final class Summary {
+        final JSONObject care, board;
+        Summary(JSONObject c,JSONObject b){care=c;board=b==null?new JSONObject():b;}
+    }
+    private Summary summary;
+    static Summary freshSummary(String link){
+        Watch w=current;
+        if(w==null||w.stream==null||!w.stream.fresh()||!link.equals(w.familyLink)||
+                SystemClock.elapsedRealtime()>=w.end)return null;
+        return w.summary;
+    }
     static boolean ringing(String id){return current!=null&&id!=null&&!id.isEmpty()&&id.equals(current.incomingId)&&!VoiceService.active();}
     static boolean active(){return current!=null;}
     static void dismissIncoming(Context c){
@@ -76,7 +88,6 @@ public final class Watch extends Service {
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle("百家安").setContentText(call?"语音来电，解锁后接听":"收到提醒，解锁后查看")
                     .setContentIntent(open).build());
-            if(!call)b.setGroup("care");
             if(kind==EVENT&&plan.priority()>=WatchPlan.HELP){
                 // The visible version never includes names, family status or visit details.
                 b.setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -247,9 +258,10 @@ public final class Watch extends Service {
             String text=elder?"等待家人来电":care==null?"仅设备状态 · 语音服务未开启":
                 board.getBoolean("online")?"设备在线":"设备离线，可接收来电";
             connection((pushed?"实时连接 · ":"定时查询 · ")+text);
+            summary=pushed&&care!=null?new Summary(care,board):null;
             failures=0;
             stats.received(SystemClock.elapsedRealtime());report();
-        }catch(org.json.JSONException e){failure();}
+        }catch(org.json.JSONException e){summary=null;failure();}
     }
     private void failure(){
         if(!valid())return;
