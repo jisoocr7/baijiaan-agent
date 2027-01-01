@@ -12,13 +12,13 @@ import org.json.JSONObject;
 /** Explicitly started, short live drill. No background auto-start, recordings or contact list. */
 public final class Watch extends Service {
     static final String ALERT=Notice.ALERT, SYNC=Notice.SYNC;
-    private PowerManager.WakeLock lock;
     private final ScheduledExecutorService pool=Executors.newSingleThreadScheduledExecutor();
     private NotificationManager manager;
     private long end;
     private volatile boolean running;
     private String last="";
     private int failures=0;
+    private Boolean online;
 
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public void onCreate(){
@@ -44,21 +44,10 @@ public final class Watch extends Service {
         running=true;
 
         final String link=i.getStringExtra("link");
-        startForeground(10,message(link==null?"请锁屏，12 秒后发送测试通知":"正在连接，30 分钟后自动停止",false));
-        if(link==null){
-            lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"XiaoAn:Test");
-            lock.acquire(18000L);
-            Notice.record(this,"锁屏测试已启动，12 秒后发送");
-            pool.schedule(()->{
-                if(running){
-                    Notice.test(this,Notice.LATER);
-                    new Handler(Looper.getMainLooper()).postDelayed(()->stopSelf(id),2000);
-                }
-            },12,TimeUnit.SECONDS);
-        }else{
-            end=SystemClock.elapsedRealtime()+1800000;
-            pool.scheduleWithFixedDelay(()->check(link),0,5,TimeUnit.SECONDS);
-        }
+        if(link==null){stopSelf();return START_NOT_STICKY;}
+        startForeground(10,message("正在连接，30 分钟后自动停止",false));
+        end=SystemClock.elapsedRealtime()+1800000;
+        pool.scheduleWithFixedDelay(()->check(link),0,5,TimeUnit.SECONDS);
         return START_NOT_STICKY;
     }
     private void check(String link){
@@ -82,7 +71,10 @@ public final class Watch extends Service {
                     int s=d.getInt("s");
                     String key=d.optLong("id",0)+"/"+s;
                     String msg=d.optBoolean("online")?"设备在线 · 等待新消息":"设备离线 · 请检查连接";
-                    if(!key.equals(last)||failures!=0)manager.notify(10,message(msg,false));
+                    boolean connected=d.optBoolean("online");
+                    if(!key.equals(last)||failures!=0||online==null||online!=connected)
+                        manager.notify(10,message(msg,false));
+                    online=connected;
                     failures=0;
                     if(!key.equals(last)&&(s==4||s==5||s==6)&&d.optInt("got",0)==0){
                         String note=s==4?"收到求助，请立即核实":s==5?"问安尚未确认，请及时联系":"请检查设备";
@@ -97,7 +89,6 @@ public final class Watch extends Service {
         }
     }
     @Override public void onDestroy(){
-        if(lock!=null&&lock.isHeld())lock.release();
         running=false;pool.shutdownNow();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

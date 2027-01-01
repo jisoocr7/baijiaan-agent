@@ -35,6 +35,9 @@ final class Notice {
         return m.areNotificationsEnabled() && ch!=null && ch.getImportance()>0;
     }
     static String report(Context c){
+        return settings(c)+"\n"+prefs(c).getString("last","即时测试尚未执行");
+    }
+    static String settings(Context c){
         NotificationManager m=c.getSystemService(NotificationManager.class);
         NotificationChannel ch=m.getNotificationChannel(ALERT);
         AudioManager a=c.getSystemService(AudioManager.class);
@@ -44,7 +47,7 @@ final class Notice {
         String mode=a.getRingerMode()==AudioManager.RINGER_MODE_NORMAL?"正常":"静音或振动";
         return "通知权限 "+perm+"　求助频道 "+level+"\n铃声 "+sound+"　通知音量 "+a.getStreamVolume(AudioManager.STREAM_NOTIFICATION)+
               "\n系统 "+mode+"　勿扰 "+(m.getCurrentInterruptionFilter()==NotificationManager.INTERRUPTION_FILTER_ALL?"关":"请检查")+
-              "\n"+prefs(c).getString("last","尚未执行测试");
+              "\n频道振动 "+(ch!=null&&ch.shouldVibrate()?"开":"关");
     }
     static void test(Context c,int id){
         try{
@@ -55,7 +58,7 @@ final class Notice {
             Notification msg=new Notification.Builder(c,ALERT)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("小安提醒 · 本机测试")
-                .setContentText(id==NOW?"即时通知测试，无真实求助":"12 秒锁屏通知测试，无真实求助")
+                .setContentText("即时通知测试，无真实求助")
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setAutoCancel(true).build();

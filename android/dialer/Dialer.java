@@ -20,11 +20,12 @@ public final class Dialer extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private EditText number, invite, family;
-    private TextView status, diagnostics;
+    private TextView status, diagnostics, timing;
     private int pending=-1;
     private final Runnable refresh=new Runnable(){
         public void run(){
             diagnostics.setText(Notice.report(Dialer.this));
+            timing.setText(Notice.prefs(Dialer.this).getString("probe","等待首次计时"));
             main.postDelayed(this,1000);
         }
     };
@@ -48,12 +49,22 @@ public final class Dialer extends Activity {
         v.setOrientation(LinearLayout.VERTICAL); v.setPadding(50,120,50,120);
         pane.addView(v); setContentView(pane);
         Notice.channels(this);
-        text(v,"小安提醒 · 2.0",26);
+        text(v,"小安提醒 · 2.1",26);
         status=text(v,"请选择联调方式",17);
-        text(v,"家属手机 · 只需网络",20);
+        button(v,"12 秒后测试锁屏通知",x->watch(1));
+        text(v,"点一次就锁屏。请用另一台设备计时，30 秒内不要碰手机。记录中的秒数从点击开始计算。",15);
+        timing=text(v,"等待首次计时",16);
+        timing.setBackgroundColor(Color.rgb(239,244,251));
+        timing.setPadding(20,18,20,18);
+        button(v,"复制计时结果",x->{
+            String data=Notice.prefs(this).getString("probe","尚未测试");
+            android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("小安计时",data+"\n"+Notice.settings(this)));
+            status.setText("已复制计时和通知设置，不含邀请或号码");
+        });
+        text(v,"通知设置",20);
         diagnostics=text(v,"正在检查",16);
         button(v,"立即测试通知",x->watch(0));
-        button(v,"12 秒后测试锁屏通知",x->watch(1));
         button(v,"打开问安与求助通知设置",x->{
             try{
                 startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -65,7 +76,7 @@ public final class Dialer extends Activity {
         });
         button(v,"打开应用通知总开关",x->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
               .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));
-        text(v,"即时和锁屏测试均在手机本地运行。开始前请先结束正在接收的联调提醒。",15);
+        text(v,"家属手机 · 只需网络",15);
         family=new EditText(this);family.setInputType(129);family.setHint("家属专属链接");v.addView(family);
         button(v,"开始接收提醒 · 30 分钟",x->watch(2));
         button(v,"打开家属网页", x->{
@@ -120,16 +131,17 @@ public final class Dialer extends Activity {
             status.setText("请检查通知总开关和问安与求助频道");return;
         }
         if(task==0){Notice.test(this,Notice.NOW);status.setText("请下拉通知栏检查");return;}
-        Intent service=new Intent(this,Watch.class);
-        if(!test){
-            String link=familyLink();if(link==null)return;
-            service.putExtra("link",link.replace("/link18/care/","/link18/"));
+        if(test){
+            Probe.startTest(this);status.setText("请立即锁屏，30 秒后查看记录");return;
         }
+        Intent service=new Intent(this,Watch.class);
+        String link=familyLink();if(link==null)return;
+        service.putExtra("link",link.replace("/link18/care/","/link18/"));
         try{
             stopService(service);startForegroundService(service);
             Notice.record(this,"已请求启动服务");
         }catch(RuntimeException ex){Notice.record(this,"服务未启动 "+ex.getClass().getSimpleName());return;}
-        status.setText(test?"请锁屏，等待 12 秒":"接收已启动，请在通知栏检查连接");
+        status.setText("接收已启动，请在通知栏检查连接");
     }
     private String localNumber() {
         String n = number.getText().toString().trim();
