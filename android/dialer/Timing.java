@@ -5,8 +5,15 @@ import java.util.Locale;
 /** Test measurements use elapsedRealtime, except for the OS post time (wall clock). */
 final class Timing {
     static final long TARGET = 12000L;
+    static long deadline(long start) {return start + TARGET;}
+    static boolean accept(long current, long run, long now, boolean handled) {
+        return !handled && run >= 0 && run == current && now >= deadline(run) && now-run <= 120000;
+    }
+    static long sleepGap(long elapsed, long uptime) {
+        return Math.max(0,elapsed-uptime);
+    }
     static long delay(long start, long now) {
-        return Math.max(0, TARGET - (now - start));
+        return Math.max(0, deadline(start) - now);
     }
     static String seconds(long ms) {
         return ms < 0 ? "未记录" : String.format(Locale.ROOT, "%.2f 秒", ms / 1000d);

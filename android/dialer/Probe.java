@@ -8,126 +8,145 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** A local, time-limited test. Does not read other apps' notifications. */
-public final class Probe extends Service {
-    private static final String RUN = "probeRun";
-    private static final int STATUS = 150;
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private NotificationManager manager;
-    private PowerManager power;
-    private PowerManager.WakeLock cpu;
-    private long start, wall, off=-1, on=-1, sent=-1, post=-1, found=-1, service;
-    private boolean interactive, locked, registered;
-    private String issue = "";
-    private boolean finished;
+/** One user-requested local timer. The OS can deliver it after process recreation. */
+public final class Probe extends BroadcastReceiver {
+    private static final String RUN="probeRun";
+    private static final String ACTION="cn.baijiaan.dialer.lab.TEST_DEADLINE";
+    private static final Handler MAIN=new Handler(Looper.getMainLooper());
+    private static BroadcastReceiver screen;
 
-    private long age(){return SystemClock.elapsedRealtime()-start;}
+    private static SharedPreferences prefs(Context c){
+        return c.getSharedPreferences("alarm22",Context.MODE_PRIVATE);
+    }
     private static String stamp(long time){
         return new SimpleDateFormat("HH:mm:ss.SSS",Locale.ROOT).format(new Date(time));
     }
-    static void startTest(Context c) {
-        long begin = SystemClock.elapsedRealtime();
-        long wall = System.currentTimeMillis();
-        Intent i=new Intent(c,Probe.class).putExtra(RUN,begin).putExtra("wall",wall);
-        Notice.prefs(c).edit().putString("probe","点击 "+stamp(wall)+" · 等待服务启动").apply();
-        try { c.startForegroundService(i); }
-        catch(RuntimeException ex) {
-            Notice.prefs(c).edit().putString("probe","未能启动测试 "+ex.getClass().getSimpleName()).apply();
-        }
+    static boolean allowed(Context c){
+        return Build.VERSION.SDK_INT<31 || c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
     }
-    @Override public IBinder onBind(Intent intent){return null;}
-
-    private final BroadcastReceiver receiver = new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){
-            if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()) && off<0) off=age();
-            if(Intent.ACTION_SCREEN_ON.equals(i.getAction()) && off>=0 && on<0) on=age();
-            store();
-        }
-    };
-    private void store(){
-        String message = issue.isEmpty()?Timing.verdict(sent, post, found>=0, interactive, on):issue;
-        String result="点击 "+stamp(wall)+" · 启动 "+Timing.seconds(service)+
-                "\n息屏 "+Timing.seconds(off)+" · 再亮屏 "+Timing.seconds(on)+
-                "\n提交 "+Timing.seconds(sent)+(sent<0?"":(interactive?" · 可交互":" · 非交互")+(locked?" · 锁定":" · 未锁定"))+
-                "\n系统发布 "+Timing.seconds(post)+" · 查到 "+Timing.seconds(found)+
-                "\n"+message;
-        Notice.prefs(this).edit().putString("probe",result).apply();
+    private static void stopTracking(Context c){
+        if(screen!=null){c.unregisterReceiver(screen);screen=null;}
     }
-    private void readBack(){
-        if(found>=0||sent<0)return;
-        try {
-            for(StatusBarNotification n:manager.getActiveNotifications()){
-                if(n.getId()==Notice.LATER && n.getNotification().extras.getLong(RUN,-1)==start){
-                    found=age();
-                    post=Timing.posted(wall,n.getPostTime(),System.currentTimeMillis(),found);
-                    store();
-                    return;
-                }
+    private static void track(Context c,long run){
+        stopTracking(c);
+        screen=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent i){
+                SharedPreferences p=prefs(context);
+                if(p.getLong(RUN,-1)!=run)return;
+                long age=SystemClock.elapsedRealtime()-run;
+                if(age>60000){stopTracking(c);return;}
+                if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())&&!p.contains("off"))
+                    p.edit().putLong("off",age).apply();
+                if(Intent.ACTION_SCREEN_ON.equals(i.getAction())&&p.contains("off")&&!p.contains("on"))
+                    p.edit().putLong("on",age).apply();
             }
-        }catch(RuntimeException e){issue="无法查询本应用通知 "+e.getClass().getSimpleName();store();}
+        };
+        IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        if(Build.VERSION.SDK_INT>=33)c.registerReceiver(screen,f,Context.RECEIVER_NOT_EXPORTED);
+        else c.registerReceiver(screen,f);
+        // Cleanup only. This handler never triggers a notification.
+        MAIN.postDelayed(()->{if(prefs(c).getLong(RUN,-1)==run)stopTracking(c);},60000);
     }
-    private void sendTest(){
-        if(finished||sent>=0)return;
-        if(age()<Timing.TARGET){main.postDelayed(this::sendTest,Timing.TARGET-age());return;}
+    static String startTest(Context ctx){
+        Context c=ctx.getApplicationContext();
+        long run=SystemClock.elapsedRealtime();
+        SharedPreferences p=prefs(c);
+        long prior=p.getLong(RUN,-1);
+        if(prior>=0 && run>=prior && run-prior<30000 && !p.contains("error"))
+            return "本轮仍在观察，请勿重复计时";
+        if(!allowed(c))return "尚未获得闹钟和提醒权限";
+        if(!p.edit().clear().putLong(RUN,run).putLong("wall",System.currentTimeMillis())
+                .putLong("up",SystemClock.uptimeMillis()).commit())return "计时记录未保存，请稍后重试";
         try{
-            if(!Notice.enabled(this)){issue="通知权限或频道已关闭";store();return;}
-            Notification n=new Notification.Builder(this,Notice.ALERT)
+            Intent i=new Intent(c,Probe.class).setAction(ACTION).putExtra(RUN,run);
+            PendingIntent target=PendingIntent.getBroadcast(c,Notice.LATER,i,
+                    PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_CANCEL_CURRENT);
+            NotificationManager manager=c.getSystemService(NotificationManager.class);
+            manager.cancel(Notice.LATER);
+            manager.cancel(Notice.NOW);
+            track(c,run);
+            c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,Timing.deadline(run),target);
+            p.edit().putLong("armed",SystemClock.elapsedRealtime()-run).apply();
+            return "计时已启动，请立即锁屏";
+        }catch(RuntimeException ex){
+            String reason="系统未接受计时 · "+ex.getClass().getSimpleName();
+            p.edit().putString("error",reason).apply();
+            return reason;
+        }
+    }
+
+    @Override public void onReceive(Context ctx,Intent i){
+        if(i==null||!ACTION.equals(i.getAction()))return;
+        Context c=ctx.getApplicationContext();
+        SharedPreferences p=prefs(c);
+        long run=i.getLongExtra(RUN,-1), now=SystemClock.elapsedRealtime();
+        if(!Timing.accept(p.getLong(RUN,-1),run,now,p.contains("fired")))return;
+        long elapsed=now-run, uptime=SystemClock.uptimeMillis()-p.getLong("up",0);
+        p.edit().putLong("fired",elapsed).putLong("sleep",Timing.sleepGap(elapsed,uptime)).apply();
+        try{
+            if(!Notice.enabled(c)){p.edit().putString("error","通知权限或频道已关闭").apply();return;}
+            Notification n=new Notification.Builder(c,Notice.ALERT)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle("小安提醒 · 本机计时")
                     .setContentText("锁屏测试 · "+stamp(System.currentTimeMillis())+" · 无真实求助")
                     .setCategory(Notification.CATEGORY_REMINDER)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setAutoCancel(true).build();
-            n.extras.putLong(RUN,start);
-            interactive=power.isInteractive();
-            locked=getSystemService(KeyguardManager.class).isKeyguardLocked();
-            sent=age();
-            manager.notify(Notice.LATER,n);
-            store();
-            for(long wait:new long[]{100,450,1200,3000,6500})main.postDelayed(this::readBack,wait);
-        }catch(RuntimeException e){issue="通知异常 "+e.getClass().getSimpleName();store();}
-    }
-    @Override public int onStartCommand(Intent i,int flags,int id){
-        if(i==null||!i.hasExtra(RUN)){stopSelf();return START_NOT_STICKY;}
-        main.removeCallbacksAndMessages(null);
-        start=i.getLongExtra(RUN,0);
-        wall=i.getLongExtra("wall",0);
-        service=age();
-        off=on=sent=post=found=-1;
-        issue="";finished=false;
-        manager=getSystemService(NotificationManager.class);
-        power=getSystemService(PowerManager.class);
-        Notice.channels(this);
-        Notification status=new Notification.Builder(this,Notice.SYNC)
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("小安 · 正在计时")
-            .setContentText("请息屏，等待 30 秒再查看记录").setOngoing(true).setOnlyAlertOnce(true).build();
-        startForeground(STATUS,status);
-        if(!registered){
-            IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);
-            filter.addAction(Intent.ACTION_SCREEN_OFF);
-            if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);
-            else registerReceiver(receiver,filter);
-            registered=true;
+            n.extras.putLong(RUN,run);
+            boolean interactive=c.getSystemService(PowerManager.class).isInteractive();
+            boolean locked=c.getSystemService(KeyguardManager.class).isKeyguardLocked();
+            long sent=SystemClock.elapsedRealtime()-run;
+            c.getSystemService(NotificationManager.class).notify(Notice.LATER,n);
+            p.edit().putLong("sent",sent).putBoolean("interactive",interactive)
+                    .putBoolean("locked",locked).apply();
+        }catch(RuntimeException ex){
+            p.edit().putString("error","提交失败 · "+ex.getClass().getSimpleName()).apply();
+            return;
         }
-        if(cpu!=null&&cpu.isHeld())cpu.release();
-        cpu=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"XiaoAn:TimedTest");
-        cpu.acquire(41000L);
-        if(!power.isInteractive())off=age();
-        manager.cancel(Notice.LATER);
-        manager.cancel(Notice.NOW);
-        store();
-        main.postDelayed(this::sendTest,Timing.delay(start,SystemClock.elapsedRealtime()));
-        main.postDelayed(()->{readBack();finished=true;store();stopSelf();},36000L);
-        return START_NOT_STICKY;
+        PendingResult pending=goAsync();
+        MAIN.postDelayed(()->{
+            try {readBack(c,run);} finally {pending.finish();}
+        },350);
     }
-    @Override public void onTimeout(int startId){stopSelf(startId);}
-    @Override public void onTimeout(int startId,int type){stopSelf(startId);}
-    @Override public void onDestroy(){
-        main.removeCallbacksAndMessages(null);
-        if(registered)unregisterReceiver(receiver);
-        if(cpu!=null&&cpu.isHeld())cpu.release();
-        if(!finished&&sent<0){issue="测试在提交前停止";store();}
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        super.onDestroy();
+
+    private static void readBack(Context c,long run){
+        SharedPreferences p=prefs(c);
+        if(run!=p.getLong(RUN,-1)||!p.contains("sent")||p.contains("found"))return;
+        try{
+            for(StatusBarNotification n:c.getSystemService(NotificationManager.class).getActiveNotifications()){
+                if(n.getId()==Notice.LATER && n.getNotification().extras.getLong(RUN,-1)==run){
+                    long found=SystemClock.elapsedRealtime()-run;
+                    long post=Timing.posted(p.getLong("wall",0),n.getPostTime(),System.currentTimeMillis(),found);
+                    p.edit().putLong("found",found).putLong("post",post).apply();
+                    return;
+                }
+            }
+        }catch(RuntimeException ex){
+            p.edit().putString("error","通知查询失败 · "+ex.getClass().getSimpleName()).apply();
+        }
+    }
+
+    private static String seconds(SharedPreferences p,String key){
+        return Timing.seconds(p.getLong(key,-1));
+    }
+    static String result(Context c){
+        SharedPreferences p=prefs(c);
+        long run=p.getLong(RUN,-1);
+        if(run<0)return "等待首次系统计时";
+        readBack(c,run);
+        boolean interactive=p.getBoolean("interactive",false);
+        long sent=p.getLong("sent",-1), age=SystemClock.elapsedRealtime()-run;
+        String message=Timing.verdict(sent,p.getLong("post",-1),p.contains("found"),interactive,p.getLong("on",-1));
+        if(!p.contains("fired"))message=age<0||age>120000?"本次计时已过期，未收到回调":
+            (age<Timing.TARGET?"等待系统唤醒":"已到期，尚未收到系统回调");
+        return "2.2 · 点击 "+stamp(p.getLong("wall",0))+" · 登记 "+seconds(p,"armed")+
+                "\n息屏 "+seconds(p,"off")+" · 再亮屏 "+seconds(p,"on")+
+                "\n系统回调 "+seconds(p,"fired")+" · 休眠约 "+seconds(p,"sleep")+
+                "\n提交 "+seconds(p,"sent")+(sent<0?"":(interactive?" · 可交互":" · 非交互")+
+                (p.getBoolean("locked",false)?" · 锁定":" · 未锁定"))+
+                "\n系统发布 "+seconds(p,"post")+" · 查到 "+seconds(p,"found")+
+                "\n"+p.getString("error",message);
     }
 }

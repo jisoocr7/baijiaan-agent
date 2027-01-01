@@ -19,6 +19,10 @@ public final class Watch extends Service {
     private String last="";
     private int failures=0;
     private Boolean online;
+    private final WatchStats stats=new WatchStats();
+    private void report(){
+        if(running)Notice.prefs(this).edit().putString("window",stats.summary()).apply();
+    }
 
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public void onCreate(){
@@ -46,12 +50,14 @@ public final class Watch extends Service {
         final String link=i.getStringExtra("link");
         if(link==null){stopSelf();return START_NOT_STICKY;}
         startForeground(10,message("正在连接，30 分钟后自动停止",false));
+        report();
         end=SystemClock.elapsedRealtime()+1800000;
         pool.scheduleWithFixedDelay(()->check(link),0,5,TimeUnit.SECONDS);
         return START_NOT_STICKY;
     }
     private void check(String link){
         if(!running||SystemClock.elapsedRealtime()>end){stopSelf();return;}
+        stats.begin(SystemClock.elapsedRealtime());
         try {
             String[] parts=link.split("#");
             HttpsURLConnection c=(HttpsURLConnection)new URL(parts[0]+"state").openConnection();
@@ -69,6 +75,7 @@ public final class Watch extends Service {
                     JSONObject d=new JSONObject(in.readLine());
                     if(!running)return;
                     int s=d.getInt("s");
+                    stats.received(SystemClock.elapsedRealtime());
                     String key=d.optLong("id",0)+"/"+s;
                     String msg=d.optBoolean("online")?"设备在线 · 等待新消息":"设备离线 · 请检查连接";
                     boolean connected=d.optBoolean("online");
@@ -86,7 +93,7 @@ public final class Watch extends Service {
             }finally{c.disconnect();}
         }catch(Exception ex){
             if(running&&++failures==3)manager.notify(10,message("连接中断，正在重试，请直接联系",false));
-        }
+        }finally{report();}
     }
     @Override public void onDestroy(){
         running=false;pool.shutdownNow();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();

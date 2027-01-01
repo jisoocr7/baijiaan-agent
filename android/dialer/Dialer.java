@@ -20,12 +20,14 @@ public final class Dialer extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private EditText number, invite, family;
-    private TextView status, diagnostics, timing;
+    private TextView status, diagnostics, timing, monitor;
     private int pending=-1;
+    private boolean openedAlarmSettings;
     private final Runnable refresh=new Runnable(){
         public void run(){
             diagnostics.setText(Notice.report(Dialer.this));
-            timing.setText(Notice.prefs(Dialer.this).getString("probe","等待首次计时"));
+            timing.setText(Probe.result(Dialer.this));
+            monitor.setText(Notice.prefs(Dialer.this).getString("window","暂无查询记录"));
             main.postDelayed(this,1000);
         }
     };
@@ -49,15 +51,15 @@ public final class Dialer extends Activity {
         v.setOrientation(LinearLayout.VERTICAL); v.setPadding(50,120,50,120);
         pane.addView(v); setContentView(pane);
         Notice.channels(this);
-        text(v,"小安提醒 · 2.1",26);
+        text(v,"小安提醒 · 2.2",26);
         status=text(v,"请选择联调方式",17);
         button(v,"12 秒后测试锁屏通知",x->watch(1));
-        text(v,"点一次就锁屏。请用另一台设备计时，30 秒内不要碰手机。记录中的秒数从点击开始计算。",15);
+        text(v,"首次如需授权，请允许“闹钟和提醒”，返回后再点测试。看到“计时已启动”再锁屏，30 秒内不要碰手机。",15);
         timing=text(v,"等待首次计时",16);
         timing.setBackgroundColor(Color.rgb(239,244,251));
         timing.setPadding(20,18,20,18);
         button(v,"复制计时结果",x->{
-            String data=Notice.prefs(this).getString("probe","尚未测试");
+            String data=Probe.result(this);
             android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("小安计时",data+"\n"+Notice.settings(this)));
             status.setText("已复制计时和通知设置，不含邀请或号码");
@@ -77,6 +79,7 @@ public final class Dialer extends Activity {
         button(v,"打开应用通知总开关",x->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
               .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));
         text(v,"家属手机 · 只需网络",15);
+        monitor=text(v,"暂无查询记录",15);
         family=new EditText(this);family.setInputType(129);family.setHint("家属专属链接");v.addView(family);
         button(v,"开始接收提醒 · 30 分钟",x->watch(2));
         button(v,"打开家属网页", x->{
@@ -107,6 +110,10 @@ public final class Dialer extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();main.removeCallbacks(refresh);main.post(refresh);
+        if(openedAlarmSettings){
+            openedAlarmSettings=false;
+            status.setText(Probe.allowed(this)?"已获授权，请再点一次计时":"闹钟和提醒未授权，尚未计时");
+        }
         if(pending>=0&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED){
             int task=pending;pending=-1;main.post(()->watch(task));
         }
@@ -132,7 +139,23 @@ public final class Dialer extends Activity {
         }
         if(task==0){Notice.test(this,Notice.NOW);status.setText("请下拉通知栏检查");return;}
         if(test){
-            Probe.startTest(this);status.setText("请立即锁屏，30 秒后查看记录");return;
+            if(Build.VERSION.SDK_INT>=31&&!Probe.allowed(this)){
+                new android.app.AlertDialog.Builder(this).setTitle("允许系统按时唤醒小安")
+                    .setMessage("仅用于你主动发起的 12 秒本机测试。请允许“闹钟和提醒”，返回后再点一次测试。不会拨号或更改手机音量。")
+                    .setNegativeButton("取消",null)
+                    .setPositiveButton("去设置",(dialog,which)->{
+                        try{
+                            openedAlarmSettings=true;
+                            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:"+getPackageName())));
+                        }catch(RuntimeException e){
+                            openedAlarmSettings=false;
+                            status.setText("请在系统设置搜索“闹钟和提醒”，允许小安提醒后重试");
+                        }
+                    }).show();
+                return;
+            }
+            status.setText(Probe.startTest(this));return;
         }
         Intent service=new Intent(this,Watch.class);
         String link=familyLink();if(link==null)return;

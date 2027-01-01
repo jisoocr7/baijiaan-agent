@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.baijiaan.dialer.lab" android:versionCode="3" android:versionName="2.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.baijiaan.dialer.lab" android:versionCode="4" android:versionName="2.2">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.CALL_PHONE"/>
@@ -6,10 +6,10 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
-  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
   <uses-feature android:name="android.hardware.telephony" android:required="false"/>
   <application android:label="小安提醒" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <service android:name="cn.baijiaan.dialer.Probe" android:foregroundServiceType="shortService" android:exported="false"/>
+    <receiver android:name="cn.baijiaan.dialer.Probe" android:exported="false"/>
     <service android:name="cn.baijiaan.dialer.Watch" android:foregroundServiceType="dataSync" android:exported="false"/>
     <activity android:name="cn.baijiaan.dialer.Dialer" android:exported="true" android:screenOrientation="portrait">
       <intent-filter>
