@@ -20,6 +20,7 @@ PANEL = """
    '<button id="sos">12 秒后模拟求助</button><p id="sent" role="status"></p>';
  document.querySelector("header").after(card);
  document.querySelector("#pair").textContent=digits;
+ if(!digits)document.querySelector("#guide").textContent="已保留家庭绑定，手机开启接收后即可测试。";
  const b=card.querySelector("button"), status=card.querySelector("#sent");
  const wait=t=>new Promise(r=>setTimeout(r,t));
  b.onclick=async()=>{
@@ -51,6 +52,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--paired", action="store_true")
     args = parser.parse_args()
     root = args.directory.resolve()
     data = json.loads((root / "current.private").read_text())
@@ -82,9 +84,10 @@ def main():
         page.evaluate("value=>sessionStorage.setItem('care',value)", data["elder"])
         page.reload()
         page.locator("#join").wait_for(state="visible", timeout=10000)
-        page.evaluate(PANEL, [data["code"], data["device"]])
+        code = "" if args.paired else data["code"]
+        page.evaluate(PANEL, [code, data["device"]])
         if args.check:
-            assert page.locator("#pair").inner_text() == data["code"]
+            assert page.locator("#pair").inner_text() == code
             assert page.locator("#sos").is_enabled()
             print(
                 "PASS local certificate, elder, private pairing panel, manual controls"
