@@ -14,6 +14,9 @@ public final class Watch extends Service {
     private static final int SYNC=10, EVENT=11, EXPIRED=12, INCOMING=13;
     static volatile String status="未开启接收";
     private static volatile Watch current;
+    private Attention attention;
+    static void silence(){if(current!=null)current.attention.stop();}
+    static boolean audible(){return current!=null&&current.attention.active();}
     private String incomingId="", familyLink;
     static boolean ringing(String id){return current!=null&&!id.isEmpty()&&id.equals(current.incomingId);}
     static boolean active(){return current!=null;}
@@ -23,6 +26,7 @@ public final class Watch extends Service {
     }
     private boolean showingCall;
     private void restoreStatus(){
+        attention.clear(true);
         if(showingCall){
             showingCall=false;
             startForeground(SYNC,message(status,SYNC));
@@ -47,6 +51,7 @@ public final class Watch extends Service {
     @Override public void onCreate(){
         super.onCreate();
         manager=getSystemService(NotificationManager.class);
+        attention=new Attention(this);
         Notice.channels(this);
     }
     private Notification message(String content,int kind){return message(content,kind,true);}
@@ -71,6 +76,10 @@ public final class Watch extends Service {
                     .setContentTitle("百家安").setContentText(call?"语音来电，解锁后接听":"收到提醒，解锁后查看")
                     .setContentIntent(open).build());
             if(!call)b.setGroup("care");
+            if(call||kind==EVENT&&plan.priority()>=WatchPlan.HELP){
+                // Local player owns attention on this event. Keep the system card silent.
+                b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+            }
             if(call){
                 b.setTimeoutAfter(45000).setGroup("family.voice");
                 if(callStyle&&Build.VERSION.SDK_INT>=31&&incomingId.matches("[a-f0-9]{24}")){
@@ -82,7 +91,6 @@ public final class Watch extends Service {
                     b.setStyle(Notification.CallStyle.forIncomingCall(who,reject,accept))
                      .setOngoing(true).setAutoCancel(false);
                     Notification n=b.build();
-                    n.flags|=Notification.FLAG_INSISTENT;
                     return n;
                 }
                 b.addAction(new Notification.Action.Builder(null,"打开接听",open).build());
@@ -154,6 +162,8 @@ public final class Watch extends Service {
         }else manager.notify(kind,message(text,kind));
         PowerManager power=getSystemService(PowerManager.class);
         trace("posted-"+kind);
+        if(kind==INCOMING||kind==EVENT&&plan.priority()>=WatchPlan.HELP)
+            attention.start(kind==INCOMING);
         if(getPackageName().endsWith(".isolated")){
             main.postDelayed(()->{
                 for(android.service.notification.StatusBarNotification item:manager.getActiveNotifications()){
@@ -221,7 +231,7 @@ public final class Watch extends Service {
                 if(board==null){failure();return;}
                 int event=plan.update(WatchFeed.combine(plan,care,board));
                 if(event==WatchPlan.SHOW)signal(note(plan.priority()),EVENT);
-                else if(event==WatchPlan.CLEAR)manager.cancel(EVENT);
+                else if(event==WatchPlan.CLEAR){attention.clear(false);manager.cancel(EVENT);}
             }
             String text=elder?"等待家人来电":care==null?"仅设备状态 · 语音服务未开启":
                 board.getBoolean("online")?"设备在线":"设备离线，可接收来电";
@@ -247,6 +257,7 @@ public final class Watch extends Service {
     private void close(){
         main.removeCallbacksAndMessages(null);
         if(current==this)current=null;
+        attention.stop();
         if(stream!=null)stream.stop();
         if(feed!=null)feed.stop();
         pool.shutdownNow();

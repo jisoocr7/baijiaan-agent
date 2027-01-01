@@ -33,7 +33,7 @@ public final class Home extends Activity {
     private LinearLayout stack, hero, pairing, phone, watch, follow, soundRow;
     private ScrollView scroll;
     private TextView title, info, badge, error, voice, receive, hint;
-    private Button ack, join, hang, mute, speaker, receiveBtn, connect;
+    private Button ack, join, hang, mute, speaker, receiveBtn, connect, quiet;
     private EditText code;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int r){
@@ -77,7 +77,7 @@ public final class Home extends Activity {
     }
     private void settings(){
         String diagnostic=Notice.settings(this)+"\n"+Notice.prefs(this).getString("window","暂无接收记录");
-        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.2")
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.3")
             .setMessage(diagnostic+"\n\n接收期间会增加耗电，系统休眠或网络中断可能延迟提醒。")
             .setPositiveButton("通知设置",(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -118,6 +118,7 @@ public final class Home extends Activity {
             head.addView(art,dp(86),dp(110));
         }catch(Exception ignored){}
         ack=button(hero,"我已看到，回传给小安",IRIS,v->acknowledge());
+        quiet=button(hero,"停止本次响铃",TINT,v->Watch.silence());show(quiet,false);
         error=label(stack,"",15,RED,true);warn("");
         pairing=card(stack,WHITE);
         label(pairing,usb?"连接本机测试家庭":"连接我的家庭",21,INK,true);
@@ -135,7 +136,9 @@ public final class Home extends Activity {
         speaker=button(soundRow,"免提",TINT,v->VoiceService.toggleSpeaker());
         hang=button(phone,"挂断",RED,v->VoiceService.hangup(this));
         watch=card(stack,WHITE);label(watch,"锁屏提醒",20,INK,true);
-        receive=label(watch,"",15,SUB,false);receiveBtn=button(watch,"开启 30 分钟接收",TINT,v->listen());
+        receive=label(watch,"",15,SUB,false);
+        label(watch,"求助和来电会响铃、振动，遵循静音与勿扰设置。",14,SUB,false);
+        receiveBtn=button(watch,"开启 30 分钟接收",TINT,v->listen());
         follow=box(stack,false);
         hint=label(stack,"",14,SUB,false);
     }
@@ -172,6 +175,7 @@ public final class Home extends Activity {
         }
     };
     private void update(){
+        show(quiet,Watch.audible());
         if(link.isEmpty())return;
         boolean active=VoiceService.active(), live=VoiceService.live();
         show(soundRow,live);show(hang,active);show(join,!active);
@@ -294,6 +298,7 @@ public final class Home extends Activity {
             button(v,"核实平安并结束",JADE,x->confirm("已联系本人并确认平安？",()->act(id,"resolve")));
     }
     private void acknowledge(){
+        Watch.silence();
         if(board==null)return;
         Map<String,Object> m=new HashMap<>();m.put("id",board.optLong("id"));m.put("s",board.optInt("s"));
         post("seen",new JSONObject(m));
@@ -327,7 +332,7 @@ public final class Home extends Activity {
             requestedAnswer=ringingId;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},12);return;
         }
-        Watch.dismissIncoming(this);incoming=false;
+        Watch.silence();Watch.dismissIncoming(this);incoming=false;
         VoiceService.start(this,link.replace("/link18/#","/link18/care/#"),ringingId);update();
     }
     @Override public void onRequestPermissionsResult(int id,String[] p,int[] r){
