@@ -3,10 +3,10 @@ package cn.baijiaan.dialer;
 import java.util.HashSet;
 import java.util.Set;
 
-/** In-memory for one 30-minute session. Never persist invitation or incident IDs. */
+/** In-memory for one 75-minute session. Never persist invitation or incident IDs. */
 final class WatchPlan {
     static final int KEEP=0, SHOW=1, CLEAR=2;
-    static final long WINDOW=30L*60*1000;
+    static final long WINDOW=75L*60*1000;
     static final int URGENT=5, HELP=4, CHECK=3, REPORT=2, FAULT=1;
     private final Set<String> announced=new HashSet<>();
     private String ringing="", displayed="";

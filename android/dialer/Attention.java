@@ -25,7 +25,7 @@ final class Attention {
         audio=c.getSystemService(AudioManager.class);vibrator=c.getSystemService(Vibrator.class);
     }
     private void mark(String event){
-        if(ctx.getPackageName().endsWith(".isolated"))
+        if((LabConfig.FIELD||ctx.getPackageName().endsWith(".isolated")))
             Log.i("BJAUsb",(call?"call-":"sos-")+event+" "+
                 (ctx.getSystemService(PowerManager.class).isInteractive()?"awake":"asleep"));
     }

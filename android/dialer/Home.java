@@ -80,7 +80,7 @@ public final class Home extends Activity {
     }
     private void settings(){
         String diagnostic=Notice.settings(this)+"\n"+Notice.prefs(this).getString("window","暂无接收记录");
-        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.5")
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("联络设置 · 3.6")
             .setMessage(diagnostic+"\n\n接收期间会增加耗电，系统休眠或网络中断可能延迟提醒。")
             .setPositiveButton("通知设置",(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -124,8 +124,8 @@ public final class Home extends Activity {
         quiet=button(hero,"停止本次响铃",TINT,v->Watch.silence());show(quiet,false);
         error=label(stack,"",15,RED,true);warn("");
         pairing=card(stack,WHITE);
-        label(pairing,usb?"连接本机测试家庭":"连接我的家庭",21,INK,true);
-        label(pairing,usb?"用数据线连接电脑，输入电脑上显示的六位配对码。此版本仅连接本机测试服务。":"输入家属或本人专属邀请链接。邀请只在这台手机加密保存。",15,SUB,false);
+        label(pairing,LabConfig.FIELD?"无线连接测试家庭":usb?"连接本机测试家庭":"连接我的家庭",21,INK,true);
+        label(pairing,LabConfig.FIELD?"手机和电脑连接同一 Wi-Fi，输入电脑显示的六位配对码。":usb?"用数据线连接电脑，输入电脑上显示的六位配对码。此版本仅连接本机测试服务。":"输入家属或本人专属邀请链接。邀请只在这台手机加密保存。",15,SUB,false);
         code=new EditText(this);code.setSaveEnabled(false);code.setSingleLine();
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setInputType(usb?InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD:
@@ -141,7 +141,7 @@ public final class Home extends Activity {
         watch=card(stack,WHITE);label(watch,"锁屏提醒",20,INK,true);
         receive=label(watch,"",15,SUB,false);
         label(watch,"求助显示通知卡片，来电可全屏接听。声振遵循系统设置。",14,SUB,false);
-        receiveBtn=button(watch,"开启 30 分钟接收",TINT,v->listen());
+        receiveBtn=button(watch,"开启 75 分钟接收",TINT,v->listen());
         displayAccess=button(watch,"允许来电全屏显示",TINT,v->{
             if(Build.VERSION.SDK_INT>=34){
                 try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}
@@ -169,7 +169,7 @@ public final class Home extends Activity {
     private void reset(){
         boolean bound=!link.isEmpty();
         show(pairing,!bound);show(phone,bound);show(watch,bound);show(follow,bound);
-        show(ack,false);badge.setText(usb?"USB  ·  隔离测试":"百家安  ·  家庭联络");
+        show(ack,false);badge.setText(LabConfig.FIELD?"Wi-Fi  ·  隔离测试":usb?"USB  ·  隔离测试":"百家安  ·  家庭联络");
         hero.setBackground(shape(0xffeae7ff,24));
         title.setText(bound?"正在同步":"和家人保持联系");
         info.setText(bound?"正在获取家庭状态":"接收提醒，联系家人。");
@@ -177,7 +177,7 @@ public final class Home extends Activity {
         connect.setEnabled(true);next=0;update();
     }
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);usb=getPackageName().endsWith(".isolated");
+        super.onCreate(state);usb=(LabConfig.FIELD||getPackageName().endsWith(".isolated"));
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         Notice.channels(this);layout();link=Binding.load(this,usb);reset();
@@ -226,7 +226,7 @@ public final class Home extends Activity {
         voice.setText(incoming&&!active?"家人正在呼叫你":s.isEmpty()?"双方接听后开启麦克风":s);
         voice.setTextColor(incoming||live?JADE:SUB);
         receive.setText(Watch.active()?Watch.status:Watch.status+" · 仅开启期间接收求助和来电");
-        receiveBtn.setText(Watch.active()?"停止接收":"开启 30 分钟接收");enabled(receiveBtn,connected||Watch.active());
+        receiveBtn.setText(Watch.active()?"停止接收":"开启 75 分钟接收");enabled(receiveBtn,connected||Watch.active());
     }
     private void bind(){
         if(loading)return;
@@ -242,7 +242,15 @@ public final class Home extends Activity {
             if(n==404)return "此服务尚未启用家庭联络";
         }
         if(e instanceof IllegalArgumentException)return usb?"请输入六位配对码":"请检查家庭邀请格式与角色";
-        return usb?"暂时无法同步，请检查数据线和电脑服务":"暂时无法同步，请直接电话联系家人";
+        if(LabConfig.FIELD){
+            if(e instanceof javax.net.ssl.SSLException)
+                return "测试证书不匹配。请核对联测版本和电脑端证书。";
+            if(e instanceof java.net.SocketTimeoutException)
+                return "连接超时。请确认手机能直接访问电脑，部分校园网会隔离设备。";
+            if(e instanceof java.net.ConnectException||e instanceof java.net.NoRouteToHostException)
+                return "无法连接联测电脑。请检查热点连接和电脑上的联测窗口。";
+        }
+        return LabConfig.FIELD?"暂时无法同步，请检查 Wi-Fi 和电脑服务":usb?"暂时无法同步，请检查数据线和电脑服务":"暂时无法同步，请直接电话联系家人";
     }
     private void fetch(String value,boolean bind){
         loading=true;int g=generation;

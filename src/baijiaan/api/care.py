@@ -288,6 +288,24 @@ class Care:
             ).fetchone()
         )
 
+    def read_cases(self, rows):
+        path = self.directory / "status.sqlite3"
+        if not rows or not path.exists():
+            return set()
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            if not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='board_receipts'"
+            ).fetchone():
+                return set()
+            db.execute("BEGIN")
+            return {
+                row["event"] for row in rows
+                if row["event"].startswith("board-") and db.execute(
+                    "SELECT 1 FROM board_receipts WHERE room=? AND event_id=? AND kind=?",
+                    (self.cfg.room, row["event"][6:], row["kind"]),
+                ).fetchone()
+            }
+
     def view(self, role):
         with closing(self.db()) as db:
             rows = db.execute(
@@ -317,13 +335,14 @@ class Care:
                 raise HTTPException(403)
             cases = []
             if role == "reader":
+                seen = self.read_cases(rows)
                 for r in rows:
                     jobs = dict(
                         db.execute(
                             "SELECT kind,state FROM jobs WHERE event=?", (r["event"],)
                         )
                     )
-                    cases.append(dict(r) | {"notifications": jobs})
+                    cases.append(dict(r) | {"notifications": jobs, "seen": r["event"] in seen})
             return {"role": role, "cases": cases}
 
     def act(self, role, item):
@@ -395,7 +414,7 @@ class Care:
                 recent=0 <= now - d.get("first", 0) <= 1800,
             )
             care["cases"] = [
-                {k: row[k] for k in ("event", "kind", "visit", "notifications")}
+                {k: row[k] for k in ("event", "kind", "visit", "notifications", "seen")}
                 for row in care["cases"]
             ]
         return {"care": care, "board": board}

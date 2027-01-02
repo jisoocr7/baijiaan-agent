@@ -9,7 +9,7 @@ public final class WatchPlanTest {
         return f;
     }
     public static void main(String[] args){
-        assert WINDOW==1800000L;
+        assert WINDOW==4500000L;
         WatchPlan p=new WatchPlan();
         assert p.call(false,"",false)==KEEP;
         assert p.call(true,"",false)==SHOW;

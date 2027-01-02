@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 
-def cert(folder):
+def cert(folder, extra_ips=()):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -32,7 +32,7 @@ def cert(folder):
         .not_valid_after(now + dt.timedelta(days=14))
         .add_extension(
             x509.SubjectAlternativeName(
-                [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+                [x509.IPAddress(ipaddress.ip_address(ip)) for ip in ("127.0.0.1", *extra_ips)]
             ),
             False,
         )

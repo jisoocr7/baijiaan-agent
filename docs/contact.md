@@ -45,9 +45,11 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 网络发送和拨号任务记录在独立 SQLite 数据库。相同任务只能领取一次。发送状态不明确时保留待核实标记，避免自动重试造成重复联系。飞书平台接受消息后仍须在手机验收锁屏显示、振动和声音。收到危急求助应及时采取人工联络措施。
 
-小米直推需在[小米推送服务](https://dev.mi.com/xiaomihyperos/ability/mipush)申请应用和消息通道，并在对应包名的客户端集成 SDK、注册设备。服务端通过环境变量 `BJA_MI_SECRET`、`BJA_MI_REG_ID`、`BJA_MI_CHANNEL` 分别读取服务密钥、当前家属设备注册标识和通道 ID。换机或撤权时停用并更新绑定。推送只含通用提示，不带邀请、号码或事件详情。百家安 3.5 尚未集成该 SDK。接口接受、手机主动提醒、家属确认须分别核验。
+小米直推需在[小米推送服务](https://dev.mi.com/xiaomihyperos/ability/mipush)申请应用和消息通道，并在对应包名的客户端集成 SDK、注册设备。服务端通过环境变量 `BJA_MI_SECRET`、`BJA_MI_REG_ID`、`BJA_MI_CHANNEL` 分别读取服务密钥、当前家属设备注册标识和通道 ID。换机或撤权时停用并更新绑定。推送只含通用提示，不带邀请、号码或事件详情。百家安 3.6 尚未集成该 SDK。接口接受、手机主动提醒、家属确认须分别核验。
 
-## 百家安 3.5 安卓端
+## 百家安 3.6 安卓端
+
+独立无线测试、长时间接收和备用 S3 音频接入见[无线联测](field.md)。
 
 使用 Android 8.0 及以上系统。应用使用 Android Keystore 保存加密的家庭邀请。家属可以回传已读、记录联系结果、请求亲友协助并核实平安。本人端仅显示家人语音和提醒。联络设置支持解除绑定，立即停止接收和通话。设备撤权还需在服务端删除会话授权。
 
@@ -56,7 +58,7 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 1. 在仓库外建立独立目录。使用含 cryptography 的 Python 运行 `python scripts/usb_family.py cert ../usb-lab`，生成只适用于本机回环地址的短期证书。不要将目录加入 Git。构建时设置 `BJA_USB_CERT` 为该目录内 local.pem 的绝对路径。隔离版包名 cn.baijiaan.dialer.lab.isolated，与小安提醒 2.2 共存，设备无须安装系统根证书。
 2. 在项目虚拟环境运行 `python scripts/usb_family.py serve ../usb-lab`，仅监听 127.0.0.1 的 18443 端口。每次启动都会建立全新家庭，邀请两小时有效。服务重启后先在手机「联络设置」中解除旧绑定。不要在有线上配置的服务中加载测试路由。
 3. 在已授权的测试手机安装隔离包。通过 `adb -s SERIAL reverse --no-rebind tcp:18443 tcp:18443` 建立 USB 转发，把 SERIAL 替换为测试手机的设备标识。电脑使用安装了 Playwright 及 Chromium 的 Python 运行 `python scripts/usb_console.py ../usb-lab`。把窗口中的一次性配对码输入手机，点「连接家庭」。配对码仅供这台测试手机使用，勿录入视频。
-4. 开启「30 分钟接收」，允许通知。电脑点「12 秒后模拟求助」，手机立即息屏。倒计时在电脑上执行。以电脑显示的发出时间为起点，记录手机声音、振动和亮屏。手机「联络设置」显示上次通知提交时间和当时屏幕状态。点「我已看到」后核对电脑回执。此操作不会自动结案。
+4. 开启「75 分钟接收」，允许通知。电脑点「12 秒后模拟求助」，手机立即息屏。倒计时在电脑上执行。以电脑显示的发出时间为起点，记录手机声音、振动和亮屏。手机「联络设置」显示上次通知提交时间和当时屏幕状态。点「我已看到」后核对电脑回执。此操作不会自动结案。
 5. 在一端点「发起语音通话」或「呼叫家人」，另一端确认接听。分别验证双方说话听清、静音、恢复、挂断及音频释放。两端同处一室时使用耳机，防止回声。网页需保持前台。网络语音经受信服务转发，接听前不发送人声，通话上限五分钟，等待上限 45 秒。
 6. 结束时停止接收并解除绑定，关闭电脑窗口与本机服务，执行 `adb -s SERIAL reverse --remove tcp:18443`，按需关闭 USB 调试。测试家庭的事件和凭据保留在独立工作目录，勿外发。
 
@@ -74,7 +76,7 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 ### 锁屏接听与验收
 
-1. 开启「30 分钟接收」。如果出现「允许来电全屏显示」，点开系统页面按需授权。只有正在呼入的网络语音会请求全屏接听页。通知关闭、来电类别优先级不足、勿扰或全屏权限未开启时，应用不请求全屏页面。
+1. 开启「75 分钟接收」。如果出现「允许来电全屏显示」，点开系统页面按需授权。只有正在呼入的网络语音会请求全屏接听页。通知关闭、来电类别优先级不足、勿扰或全屏权限未开启时，应用不请求全屏页面。
 2. 小米手机可点「小米来电显示权限」核对「后台弹出界面」与「锁屏显示」。这两项和通知类别分开管理。参见[小米后台弹出页面说明](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1625)。普通求助请先点「求助通知设置」核对「问安与求助」类别，再核对系统的[锁屏通知与息屏通知样式](https://www.mi.com/global/support/faq/details/KA-692471/)，更改全局样式会影响其他应用。
 3. 息屏后由已配对的另一端发起网络语音。在触碰手机之前确认自动亮屏和接听页。拒接应通知对端并关闭页面，接听需经设备解锁和麦克风授权。未接听时由对端挂断，检查页面和声振停止。另发一条单独的模拟求助，分别记录是否主动亮屏、能否看见卡片和声振。
 4. 仅在独立测试设备收集本轮 BJAUsb 标签的日志，保存为 UTF-8。运行 `python android/tests/check_incoming.py 本轮日志路径` 检查息屏请求、通知提交、接听页启动与停止顺序。使用正常响铃或振动模式。只提交了系统通知但未出现来电页的样本应判失败。另用真机核对锁屏实际观感和双向语音。
@@ -87,7 +89,7 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 ## 备用安卓手机（独立旧版拨号工具）
 
-百家安 3.5 不申请直接拨号权限。以下步骤仅适用于保留的旧版拨号工具。
+百家安 3.6 不申请直接拨号权限。以下步骤仅适用于保留的旧版拨号工具。
 
 拨打普通手机号码需要可通话的 SIM 卡和默认通话卡设置。电话权限只用于主动授权的试拨及任务。先输入已同意测试的接听号码，在“本机自动试拨”中二次核对，确认后五秒发起真实电话。退到后台取消。通话计入手机套餐。以被叫手机响铃、实际接听、双向听见声音为验收标准。
 
@@ -101,6 +103,6 @@ uv run python scripts/prepare_contact.py ../family-lab https://family.example.or
 
 ## 构建及回归
 
-设置 JAVA_HOME、ANDROID_SDK_ROOT、BJA_SIGN_STORE 和 BJA_SIGN_PASS，使用 JDK、Android API 35 与 Build Tools 35.0.0。签名材料存放在仓库外。运行 `python android/build.py ../BaiJiaAn-3.5.apk`，将生成签名并验签的安装包。目标系统 Android 8.0 及以上。
+设置 JAVA_HOME、ANDROID_SDK_ROOT、BJA_SIGN_STORE 和 BJA_SIGN_PASS，使用 JDK、Android API 35 与 Build Tools 35.0.0。签名材料存放在仓库外。运行 `python android/build.py ../BaiJiaAn-3.6.apk`，将生成签名并验签的安装包。目标系统 Android 8.0 及以上。
 
 在隔离仓库运行 `uv run python -m pytest tests/test_contact.py tests/test_remote_family.py`。回归覆盖真实应用路由、角色权限、过期邀请、并发领取、故障降级、回拨、邻居反馈、双向音频帧、设备回执和晨间工作流。板端逻辑另按 [硬件说明](../hardware/rc18/README.md) 编译验证。

@@ -28,7 +28,7 @@ public final class Incoming extends Activity {
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void mark(String name){
-        if(getPackageName().endsWith(".isolated"))android.util.Log.i("BJAUsb",name);
+        if((LabConfig.FIELD||getPackageName().endsWith(".isolated")))android.util.Log.i("BJAUsb",name);
     }
     private boolean valid(){return Watch.ringing(call)&&SystemClock.elapsedRealtime()<expires;}
     private final Runnable verify=new Runnable(){

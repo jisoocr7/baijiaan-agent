@@ -65,6 +65,26 @@ def env(tmp_path):
     return SimpleNamespace(**locals())
 
 
+def test_read_receipt_survives_next_event_and_reader_restart(env):
+    e = env
+    auth = e.auth("reader")
+    assert e.send(s=5).is_success
+    e.care.tick()
+    assert e.c.post("seen", json={"id": 123, "s": 5}, headers=auth).is_success
+    assert e.send(s=4).text == "0\n"
+    e.care.tick()
+    assert not e.care.view("reader")["cases"][0].get("seen")
+    assert e.c.post("seen", json={"id": 123, "s": 4}, headers=auth).is_success
+    assert e.send(s=4, id=124).is_success
+    e.care.tick()
+    restarted = Care(e.tmp_path, e.cfg)
+    for data in (restarted.view("reader"), restarted.notice_snapshot(auth["Authorization"])["care"]):
+        rows = {r["event"]: r for r in data["cases"]}
+        assert rows["board-123"].get("seen") is True
+        assert not rows["board-124"].get("seen")
+    assert restarted.view("elder")["cases"] == []
+
+
 def test_real_contract(env):
     e = env
     assert e.send().text == "0\n"

@@ -1,6 +1,7 @@
 """Build the contact APK with Android SDK 35; signing material stays outside the checkout."""
 
 import hashlib
+import ipaddress
 import os
 import shutil
 import subprocess
@@ -50,6 +51,14 @@ def build(out, keystore):
         raise ValueError("请选择新的输出位置和有效签名文件")
     libs = dependencies()
     lab = os.getenv("BJA_USB_CERT")
+    field = os.getenv("BJA_FIELD_HOST")
+    host, port = "127.0.0.1", 18443
+    if field:
+        host = str(ipaddress.IPv4Address(field))
+        if not lab or not any(ipaddress.ip_address(host) in ipaddress.ip_network(net)
+                              for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+            raise ValueError("无线联测仅接受带独立证书的内网地址")
+        port = 18446 if host == "10.0.2.2" else 18447
     with tempfile.TemporaryDirectory() as d:
         before = Path.cwd()
         try:
@@ -76,10 +85,18 @@ def build(out, keystore):
                 Path("res/raw/local.pem").write_bytes(cert)
                 Path("res/xml/usb.xml").write_text(
                     '<network-security-config><domain-config cleartextTrafficPermitted="false">'
-                    '<domain>127.0.0.1</domain><trust-anchors><certificates src="@raw/local"/>'
+                    f'<domain>{host}</domain><trust-anchors><certificates src="@raw/local"/>'
                     "</trust-anchors></domain-config></network-security-config>",
                     "utf8",
                 )
+            if field:
+                manifest = manifest.replace('lab.isolated"', 'lab.field"').replace(
+                    'android:label="百家安"', 'android:label="百家安·联测"')
+            Path("LabConfig.java").write_text(
+                'package cn.baijiaan.dialer; final class LabConfig {'
+                f'static final boolean FIELD={str(bool(field)).lower()};'
+                f'static final String BASE="https://{host}:{port}/link18/";'
+                '}', "utf8")
             Path("AndroidManifest.xml").write_text(manifest, "utf8")
             run(
                 TOOLS / ("aapt" + EXT),
@@ -108,6 +125,7 @@ def build(out, keystore):
                 "android.jar" + os.pathsep + str(TOOLS / "core-lambda-stubs.jar"),
                 "-d",
                 ".",
+                "LabConfig.java",
                 *sorted((ROOT / "dialer").glob("*.java")),
             )
             run(

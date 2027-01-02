@@ -16,7 +16,7 @@ PANEL = """
 ([digits,device])=>{
  const card=document.createElement("section");
  card.innerHTML='<h2>百家安 · USB 隔离验收</h2><p id="guide">在手机上输入一次性配对码</p><h1 id="pair"></h1>'+
-   '<small>先在手机开启 30 分钟接收，再从电脑发起测试。只连接本机，不接触真实设备。</small>'+
+   '<small>先在手机开启接收，再从电脑发起测试。只连接本机，不接触真实设备。</small>'+
    '<button id="sos">12 秒后模拟求助</button><p id="sent" role="status"></p>';
  document.querySelector("header").after(card);
  document.querySelector("#pair").textContent=digits;
@@ -53,8 +53,13 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--paired", action="store_true")
+    parser.add_argument("--field", action="store_true")
     args = parser.parse_args()
     root = args.directory.resolve()
+    url = URL
+    if args.field:
+        addr = (root / "endpoint").read_text(encoding="ascii")
+        url = URL.replace("18443", "18446" if addr == "10.0.2.2" else "18447")
     data = json.loads((root / "current.private").read_text())
     cert = x509.load_pem_x509_certificate((root / "local.pem").read_bytes())
     public = cert.public_key().public_bytes(
@@ -76,16 +81,25 @@ def main():
             "**/*",
             lambda route: (
                 route.continue_()
-                if route.request.url.startswith(URL)
+                if route.request.url.startswith(url)
                 else route.abort()
             ),
         )
-        page.goto(URL + "care/")
+        page.goto(url + "care/")
         page.evaluate("value=>sessionStorage.setItem('care',value)", data["elder"])
         page.reload()
         page.locator("#join").wait_for(state="visible", timeout=10000)
         code = "" if args.paired else data["code"]
-        page.evaluate(PANEL, [code, data["device"]])
+        panel = PANEL
+        if args.field:
+            panel = panel.replace("USB 隔离验收", "无线隔离验收").replace("开启接收", "开启 75 分钟接收").replace(
+                "只连接本机，不接触真实设备。", "仅供隔离测试。配对码用后失效。")
+        page.evaluate(panel, [code, data["device"]])
+        if args.field and not args.check:
+            page.evaluate("""() => setTimeout(() => {
+                document.querySelector('#pair').textContent='';
+                document.querySelector('#guide').textContent='如已配对，请在手机开启接收。';
+            }, 900000)""")
         if args.check:
             assert page.locator("#pair").inner_text() == code
             assert page.locator("#sos").is_enabled()
@@ -94,7 +108,19 @@ def main():
             )
         else:
             try:
-                page.wait_for_event("close", timeout=7200000)
+                if args.field:
+                    import time
+                    until = time.monotonic() + 7200
+                    while not page.is_closed() and time.monotonic() < until:
+                        page.wait_for_timeout(1000)
+                        if not (root / "current.private").exists():
+                            break
+                        if code and not json.loads((root / "current.private").read_text())["code"]:
+                            code = ""
+                            page.locator("#pair").evaluate("el=>el.textContent=''")
+                            page.locator("#guide").evaluate("el=>el.textContent='已配对，请在手机开启接收。'")
+                else:
+                    page.wait_for_event("close", timeout=7200000)
             except BrowserError:
                 if not page.is_closed():
                     print("本轮测试已结束")

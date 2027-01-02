@@ -6,7 +6,7 @@ import org.json.JSONObject;
 import okhttp3.*;
 
 final class Net {
-    static final String USB = "https://127.0.0.1:18443/link18/";
+    static final String USB = LabConfig.BASE;
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
         .connectTimeout(4,TimeUnit.SECONDS).readTimeout(5,TimeUnit.SECONDS)
         .writeTimeout(5,TimeUnit.SECONDS).pingInterval(3,TimeUnit.SECONDS)

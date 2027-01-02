@@ -59,7 +59,13 @@ final class WatchStream {
             }
         });
         WebSocket attempt=current;
-        handler.postDelayed(()->{if(current==attempt&&!fresh())lost(attempt,0);},15000);
+        handler.postDelayed(new Runnable(){
+            @Override public void run(){
+                if(stopped||current!=attempt)return;
+                if(!fresh()){lost(attempt,0);return;}
+                handler.postDelayed(this,2000);
+            }
+        },15000);
     }
     private void lost(WebSocket ws,int code){
         if(current!=ws||stopped)return;

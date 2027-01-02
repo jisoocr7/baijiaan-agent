@@ -4,6 +4,8 @@ import java.io.BufferedReader;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.net.Proxy;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.util.Arrays;
@@ -61,6 +63,25 @@ public final class VoicePeerTest implements VoicePeer.Listener {
         VoicePeerTest caller = new VoicePeerTest(), receiver = new VoicePeerTest();
         VoicePeerTest duplicate = new VoicePeerTest(), forbidden = new VoicePeerTest();
         try {
+            if (args.length == 3 && "--board".equals(args[2])) {
+                String call = in.readLine();
+                check(call.matches("[a-f0-9]{24}"));
+                receiver.peer.open(client, reader, call);
+                await(receiver.live);
+                ByteBuffer outgoing = ByteBuffer.allocate(VoicePeer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+                while (outgoing.remaining() > 0) outgoing.putShort((short)-81);
+                for (int i=0; i<16; i++) {
+                    receiver.peer.transmit(outgoing.array());
+                    ByteBuffer frame = receiver.peer.take().asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
+                    check(frame.remaining()==VoicePeer.BYTES);
+                    while (frame.remaining()>0) check(frame.getShort()==23);
+                }
+                // Give the speaker time to drain the last block before hanging up.
+                Thread.sleep(220);
+                receiver.peer.close();
+                System.out.println("PASS board session: 16 PCM frames in each direction");
+                return;
+            }
             forbidden.peer.open(client, helper);
             await(forbidden.done);
             check(forbidden.live.getCount() == 1 && forbidden.result.contains("占用"));

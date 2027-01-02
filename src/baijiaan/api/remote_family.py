@@ -54,8 +54,10 @@ def family_router(directory: Path, hub=None) -> APIRouter:
             db.execute("CREATE TABLE IF NOT EXISTS rooms(room INTEGER PRIMARY KEY, data TEXT)")
             row = db.execute("SELECT data FROM rooms WHERE room=?", (room,)).fetchone()
             d = json.loads(row[0]) if row else {}
+            new_event = item is not None and item.id != d.get("id")
+            was_read = bool(d.get("got"))
             if item:
-                if item.id != d.get("id"):
+                if new_event:
                     if item.id in d.get("retired", []):
                         raise HTTPException(409, "previous event")
                     if d.get("s") == 4 and not d["got"] and item.s != 4:
@@ -79,6 +81,17 @@ def family_router(directory: Path, hub=None) -> APIRouter:
                     raise HTTPException(409, "refresh")
                 d["got"] = 1
             if item or seen is not None:
+                # Keep acknowledgements independent of the most recent board frame.
+                # A restarted reader must not re-announce an earlier open case.
+                if new_event or (d["got"] and not was_read):
+                    db.execute("""CREATE TABLE IF NOT EXISTS board_receipts(
+                        room INTEGER, event_id INTEGER, kind INTEGER,
+                        PRIMARY KEY(room, event_id))""")
+                    if d["got"] and d["s"] in (4, 5):
+                        db.execute("INSERT OR REPLACE INTO board_receipts VALUES(?,?,?)",
+                                   (room, d["id"], d["s"]))
+                    else:
+                        db.execute("DELETE FROM board_receipts WHERE room=? AND event_id=?", (room, d["id"]))
                 db.execute("INSERT OR REPLACE INTO rooms VALUES(?,?)", (room, json.dumps(d)))
             db.commit()
         finally:

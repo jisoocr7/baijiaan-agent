@@ -9,7 +9,7 @@ import java.util.Date;
 import java.util.concurrent.*;
 import org.json.JSONObject;
 
-/** Explicitly started 30-minute listening window. Only live calls request full-screen presentation. */
+/** Explicitly started 75-minute listening window. Only live calls request full-screen presentation. */
 public final class Watch extends Service {
     private static final int SYNC=10, EVENT=11, EXPIRED=12, INCOMING=13;
     static volatile String status="未开启接收";
@@ -58,7 +58,7 @@ public final class Watch extends Service {
     private long end;
     private int failures;
     private String previous="",latest="";
-    private final Runnable timeout=()->finish("本轮 30 分钟接收已结束");
+    private final Runnable timeout=()->finish("本轮 75 分钟接收已结束");
 
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public void onCreate(){
@@ -137,9 +137,9 @@ public final class Watch extends Service {
         }
         if(current==this)return START_NOT_STICKY;
         try{
-            status="正在连接，30 分钟后自动停止";
+            status="正在连接，75 分钟后自动停止";
             startForeground(SYNC,message(status,SYNC));
-            familyLink=Net.normalize(i.getStringExtra("link"),getPackageName().endsWith(".isolated"));
+            familyLink=Net.normalize(i.getStringExtra("link"),(LabConfig.FIELD||getPackageName().endsWith(".isolated")));
             feed=new WatchFeed(Net.client(),familyLink);
             manager.cancel(EXPIRED);
             manager.cancel(EVENT);
@@ -186,7 +186,7 @@ public final class Watch extends Service {
         trace("posted-"+kind);
         if(kind==INCOMING||kind==EVENT&&plan.priority()>=WatchPlan.HELP)
             attention.start(kind==INCOMING);
-        if(getPackageName().endsWith(".isolated")){
+        if((LabConfig.FIELD||getPackageName().endsWith(".isolated"))){
             main.postDelayed(()->{
                 for(android.service.notification.StatusBarNotification item:manager.getActiveNotifications()){
                     if(item.getId()==kind){trace("listed-"+kind);return;}
@@ -199,7 +199,7 @@ public final class Watch extends Service {
         report();
     }
     private void trace(String status){
-        if(getPackageName().endsWith(".isolated"))
+        if((LabConfig.FIELD||getPackageName().endsWith(".isolated")))
             android.util.Log.i("BJAUsb",status+" "+(getSystemService(PowerManager.class).isInteractive()?"awake":"asleep"));
     }
     private static String note(int priority){
